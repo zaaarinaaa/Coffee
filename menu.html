@@ -52,6 +52,11 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .bar button.chip{min-height:36px;padding:6px 12px;font-size:14px}
 .perks{list-style:none;margin:20px 0 0;padding:0;display:grid;gap:8px}
 .perks li{background:var(--soft);border-radius:14px;padding:10px 14px}
+.grp{font-size:13px;font-weight:600;color:var(--mut);margin-top:8px}
+.stp{display:inline-flex;align-items:center;gap:6px}
+.bar .stp button{min-width:32px;min-height:32px;padding:0}
+.deal{color:var(--acc);font-weight:600;font-size:14px;margin-top:6px}
+@media (min-width:900px){main{max-width:760px}}
 </style></head><body>
 <main>
 <header class="top"><span class="brand">✨ Кофейня</span><button id="theme" type="button"></button></header>
@@ -78,16 +83,29 @@ let items=null,cfg={},section="";
 const sel={},chosen={};
 const kindOf=m=>m.kind||((m.cat||"")==="Сладкое"?"food":"hot");
 const discounts=()=>[...(Number(cfg.cupRate)>0?[{n:"Со своим стаканом",a:Number(cfg.cupRate),per:"drink"}]:[]),...(Array.isArray(cfg.discounts)?cfg.discounts.filter(d=>d&&d.n&&Number(d.a)>0):[])];
+const dealsList=()=>(Array.isArray(cfg.deals)?cfg.deals:[]).filter(d=>d&&d.n&&Number(d.a)>0&&Array.isArray(d.req)&&d.req.length);
+const reqText=d=>d.req.map(r=>r.t==="cat"?"любой из «"+r.v+"»":r.v).join(" + ");
+const blockedBy=m=>{const t=(Array.isArray(cfg.things)?cfg.things:[]).find(t=>t&&t.off&&(t.links||[]).some(l=>(l.t==="cat"&&l.v===(m.cat||"Другое"))||(l.t==="item"&&l.v===m.n)));return t?t.n:""};
+function dealApps(d,lines){
+  let pool=[];lines.forEach(l=>{for(let k=0;k<l.q;k++)pool.push(l)});
+  let apps=0;
+  for(;;){
+    const tmp=[...pool];let ok=true;
+    for(const r of d.req){const ix=tmp.findIndex(l=>r.t==="cat"?l.cat===r.v:l.n===r.v);if(ix<0){ok=false;break}tmp.splice(ix,1)}
+    if(!ok)break;pool=tmp;apps++;
+  }
+  return apps;
+}
 const perText=d=>`${d.n}: −${money(d.a)}${d.per==="order"?"":" за напиток"}`;
 
 /* what the guest picked, counting only what can be bought right now */
 function picked(){
   const out=[];
   (items||[]).forEach(m=>{
-    const kind=kindOf(m),gone=m.off||(cfg.noIce&&kind==="cold"),drink=kind!=="food";
+    const kind=kindOf(m),gone=m.off||(cfg.noIce&&kind==="cold")||!!blockedBy(m),drink=kind!=="food",cat=m.cat||"Другое";
     if(gone)return;
-    if(sel[m.n])out.push({q:sel[m.n],p:Number(m.p),drink});
-    (m.v||[]).forEach(x=>{if(!x.off&&sel[m.n+", "+x.n])out.push({q:sel[m.n+", "+x.n],p:Number(x.p),drink})});
+    if(sel[m.n])out.push({q:sel[m.n],p:Number(m.p),drink,n:m.n,cat});
+    (m.v||[]).forEach(x=>{const k=m.n+", "+(x.g?String(x.g).toLowerCase()+" ":"")+x.n;if(!x.off&&sel[k])out.push({q:sel[k],p:Number(x.p),drink,n:m.n,cat})});
   });
   return out;
 }
@@ -95,10 +113,16 @@ const step=(k,gone)=>gone?"":sel[k]?`<span class="step"><button data-k="${esc(k)
 
 function renderBar(){
   const lines=picked(),count=lines.reduce((s,l)=>s+l.q,0),sum=lines.reduce((s,l)=>s+l.q*l.p,0),dq=lines.filter(l=>l.drink).reduce((s,l)=>s+l.q,0),ds=discounts();
-  const off=ds.reduce((s,d,i)=>s+(chosen[i]?(d.per==="order"?d.a:d.a*dq):0),0),disc=Math.min(sum,off);
+  const n=i=>Math.max(1,Math.min(Number(chosen[i])||1,Math.max(dq,1)));
+  const off=ds.reduce((s,d,i)=>s+(chosen[i]?(d.per==="order"?d.a:d.a*Math.min(n(i),dq)):0),0);
+  const dl=dealsList().map(d=>({d,k:dealApps(d,lines)})).filter(x=>x.k>0),dlSum=dl.reduce((s,x)=>s+Number(x.d.a)*x.k,0);
+  const disc=Math.min(sum,off+dlSum);
   $("bar").hidden=!count;
   if(!count){return}
-  $("bar").innerHTML=`${ds.length?`<div class="row">${ds.map((d,i)=>`<button class="chip ${chosen[i]?"sel":""}" data-dc="${i}">🏷 ${esc(perText(d))}</button>`).join("")}</div>`:""}
+  const empty=ds.some((d,i)=>chosen[i]&&d.per!=="order")&&!dq;
+  $("bar").innerHTML=`${ds.length?`<div class="row">${ds.map((d,i)=>`<button class="chip ${chosen[i]?"sel":""}" data-dc="${i}">🏷 ${esc(perText(d))}</button>${chosen[i]&&d.per!=="order"&&dq>0?`<span class="stp"><button data-dn="${i}" data-d="-1" aria-label="Меньше">−</button><b>${n(i)}</b><button data-dn="${i}" data-d="1" aria-label="Больше">+</button></span>`:""}`).join("")}</div>`:""}
+  ${dl.map(x=>`<div class="deal">🎁 Акция «${esc(x.d.n)}»${x.k>1?" ×"+x.k:""}: −${money(Number(x.d.a)*x.k)}</div>`).join("")}
+  ${empty?`<div class="mut" style="margin-bottom:6px">Скидка за напиток считается, когда выбран хотя бы один напиток.</div>`:""}
   <div class="barrow"><span>Выбрано: ${count}${disc?` · скидка −${money(disc)}`:""}</span><span class="total">${money(sum-disc)}</span><button id="clear" type="button">Очистить</button></div>`;
 }
 
@@ -106,18 +130,18 @@ function render(){
   if(!items)return;
   const cats=[...new Set(items.map(m=>m.cat||"Другое"))];
   $("chips").innerHTML=["",...cats].map(c=>`<button data-c="${esc(c)}" class="${section===c?"sel":""}">${esc(c||"Всё")}</button>`).join("");
-  const out=(Array.isArray(cfg.things)?cfg.things:[]).filter(t=>t&&t.off).map(t=>t.n);
+  const out0=(Array.isArray(cfg.things)?cfg.things:[]).filter(t=>t&&t.off).map(t=>t.n);const out=out0;
   const banners=[cfg.noIce?"🧊 Холодных напитков сейчас нет: закончился лёд.":"",cfg.noCups?"🥤 Стаканчики закончились. Напитки только в свой стакан или кружку.":"",out.length?"🚫 Сейчас нет: "+out.join(", "):""].filter(Boolean);
   $("banners").innerHTML=banners.map(t=>`<p class="note">${esc(t)}</p>`).join("");
-  const perks=[...discounts().map(d=>"🏷 "+perText(d)),...(Array.isArray(cfg.notes)?cfg.notes:[])];
+  const perks=[...discounts().map(d=>"🏷 "+perText(d)),...dealsList().map(d=>`🎁 ${d.n}: ${reqText(d)} — скидка ${money(d.a)}`),...(Array.isArray(cfg.notes)?cfg.notes:[])];
   $("perks").innerHTML=perks.map(t=>`<li>${esc(t)}</li>`).join("");
   $("list").innerHTML=cats.filter(c=>!section||c===section).map(c=>`<h2>${esc(c)}</h2>`+items.filter(m=>(m.cat||"Другое")===c).map(m=>{
-    const kind=kindOf(m),noIce=cfg.noIce&&kind==="cold",gone=m.off||noIce;
+    const kind=kindOf(m),noIce=cfg.noIce&&kind==="cold",bl=blockedBy(m),gone=m.off||noIce||!!bl;
     return`
     <div class="dish ${gone?"off":""}">
-      <div class="head"><span class="name">${esc(m.n)}</span>${gone?`<span class="tag">${noIce&&!m.off?"нет льда":"закончилось"}</span>`:`<span class="price">${money(m.p)}</span>${step(m.n,false)}`}</div>
+      <div class="head"><span class="name">${esc(m.n)}</span>${gone?`<span class="tag">${m.off?"закончилось":noIce?"нет льда":"нет: "+esc(bl)}</span>`:`<span class="price">${money(m.p)}</span>${step(m.n,false)}`}</div>
       ${cfg.noCups&&kind!=="food"&&!gone?`<span class="cupnote">только со своим стаканом</span>`:""}
-      ${(m.v||[]).map(x=>`<div class="var ${x.off?"off":""}"><span>${esc(x.n)}</span>${x.off?`<span class="tag">нет</span>`:`<span class="right"><span>${money(x.p)}</span>${gone?"":step(m.n+", "+x.n,false)}</span>`}</div>`).join("")}
+      ${(()=>{const vs=m.v||[],gs=[...new Set(vs.map(x=>x.g||""))];return gs.map(g=>(g?`<div class="grp">${esc(g)}</div>`:"")+vs.filter(x=>(x.g||"")===g).map(x=>{const k=m.n+", "+(x.g?String(x.g).toLowerCase()+" ":"")+x.n;return`<div class="var ${x.off?"off":""}"><span>${esc(x.n)}</span>${x.off?`<span class="tag">нет</span>`:`<span class="right"><span>${money(x.p)}</span>${gone?"":step(k,false)}</span>`}</div>`}).join("")).join("")})()}
     </div>`}).join("")).join("")||`<p class="mut">Меню пока пустое.</p>`;
   renderBar();
 }
@@ -129,7 +153,9 @@ $("list").addEventListener("click",e=>{
 });
 $("bar").addEventListener("click",e=>{
   const c=e.target.closest("[data-dc]");
-  if(c){chosen[c.dataset.dc]=!chosen[c.dataset.dc];renderBar();return}
+  const st=e.target.closest("[data-dn]");
+  if(st){const dq=picked().filter(l=>l.drink).reduce((s,l)=>s+l.q,0),i=st.dataset.dn;chosen[i]=Math.max(1,Math.min(Math.max(dq,1),(Number(chosen[i])||1)+Number(st.dataset.d)));renderBar();return}
+  if(c){chosen[c.dataset.dc]=chosen[c.dataset.dc]?0:1;renderBar();return}
   if(e.target.closest("#clear")){for(const k in sel)delete sel[k];for(const k in chosen)delete chosen[k];render()}
 });
 $("chips").addEventListener("click",e=>{const b=e.target.closest("[data-c]");if(b){section=b.dataset.c;render()}});
