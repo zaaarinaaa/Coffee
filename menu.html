@@ -36,14 +36,20 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .dish.off .name,.dish.off .var{opacity:.5}
 .note{background:var(--warnbg);color:var(--warn);border-radius:12px;padding:10px 12px;margin-bottom:10px}
 .mut{color:var(--mut);font-size:14px}
+.var.off{opacity:.55}.var.off .tag{opacity:1}
+.cupnote{display:block;margin-top:6px;font-size:13px;font-weight:600;color:var(--warn)}
+.perks{list-style:none;margin:20px 0 0;padding:0;display:grid;gap:8px}
+.perks li{background:var(--soft);border-radius:14px;padding:10px 14px}
 </style></head><body>
 <main>
 <header class="top"><span class="brand">✨ Кофейня</span><button id="theme" type="button"></button></header>
 <div class="garland" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <h1>Меню</h1>
 <p id="msg" class="note" hidden></p>
+<div id="banners"></div>
 <div id="chips" class="row" style="margin-bottom:6px"></div>
 <div id="list"><p class="mut">Загружаю меню…</p></div>
+<ul id="perks" class="perks"></ul>
 <p class="mut" style="margin-top:20px">Серым отмечено то, что сейчас закончилось. Заказывать можно у кассы.</p>
 </main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -55,17 +61,24 @@ const SAMPLE=[["Кофе","Эспрессо",100],["Кофе","Американ�
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=n=>Number(n).toLocaleString("ru-RU")+" сом";
-let items=null,section="";
+let items=null,cfg={},section="";
 
 function render(){
   if(!items)return;
   const cats=[...new Set(items.map(m=>m.cat||"Другое"))];
   $("chips").innerHTML=["",...cats].map(c=>`<button data-c="${esc(c)}" class="${section===c?"sel":""}">${esc(c||"Всё")}</button>`).join("");
-  $("list").innerHTML=cats.filter(c=>!section||c===section).map(c=>`<h2>${esc(c)}</h2>`+items.filter(m=>(m.cat||"Другое")===c).map(m=>`
-    <div class="dish ${m.off?"off":""}">
-      <div class="head"><span class="name">${esc(m.n)}</span>${m.off?`<span class="tag">закончилось</span>`:`<span class="price">${money(m.p)}</span>`}</div>
-      ${(m.v||[]).map(x=>`<div class="var"><span>${esc(x.n)}</span><span>${money(x.p)}</span></div>`).join("")}
-    </div>`).join("")).join("")||`<p class="mut">Меню пока пустое.</p>`;
+  const banners=[cfg.noIce?"🧊 Холодных напитков сейчас нет: закончился лёд.":"",cfg.noCups?"🥤 Стаканчики закончились. Напитки только в свой стакан или кружку.":""].filter(Boolean);
+  $("banners").innerHTML=banners.map(t=>`<p class="note">${esc(t)}</p>`).join("");
+  const perks=[...(Number(cfg.cupRate)>0?[`🥤 Со своим стаканом на ${money(cfg.cupRate)} дешевле`]:[]),...(Array.isArray(cfg.notes)?cfg.notes:[])];
+  $("perks").innerHTML=perks.map(t=>`<li>${esc(t)}</li>`).join("");
+  $("list").innerHTML=cats.filter(c=>!section||c===section).map(c=>`<h2>${esc(c)}</h2>`+items.filter(m=>(m.cat||"Другое")===c).map(m=>{
+    const kind=m.kind||((m.cat||"")==="Сладкое"?"food":"hot"),noIce=cfg.noIce&&kind==="cold",gone=m.off||noIce;
+    return`
+    <div class="dish ${gone?"off":""}">
+      <div class="head"><span class="name">${esc(m.n)}</span>${gone?`<span class="tag">${noIce&&!m.off?"нет льда":"закончилось"}</span>`:`<span class="price">${money(m.p)}</span>`}</div>
+      ${cfg.noCups&&kind!=="food"&&!gone?`<span class="cupnote">только со своим стаканом</span>`:""}
+      ${(m.v||[]).map(x=>`<div class="var ${x.off?"off":""}"><span>${esc(x.n)}</span>${x.off?`<span class="tag">нет</span>`:`<span>${money(x.p)}</span>`}</div>`).join("")}
+    </div>`}).join("")).join("")||`<p class="mut">Меню пока пустое.</p>`;
 }
 $("chips").addEventListener("click",e=>{const b=e.target.closest("[data-c]");if(b){section=b.dataset.c;render()}});
 
@@ -83,7 +96,7 @@ else{
   const timer=setTimeout(()=>{if(!items){$("msg").textContent="Не получается загрузить меню. Проверь интернет.";$("msg").hidden=false}},8000);
   firebase.firestore().doc("menu/main").onSnapshot(s=>{
     clearTimeout(timer);$("msg").hidden=true;
-    items=s.exists&&Array.isArray(s.data().items)?s.data().items:SAMPLE;
+    cfg=s.exists?s.data():{};items=Array.isArray(cfg.items)?cfg.items:SAMPLE;
     render();
   },()=>{clearTimeout(timer);$("msg").textContent="Не получается загрузить меню. Проверь интернет.";$("msg").hidden=false});
 }
