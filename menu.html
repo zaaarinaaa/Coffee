@@ -5,12 +5,12 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Unbounded:wght@600&display=swap">
 <style>
 body{margin:0}[hidden]{display:none!important}
-:root{--bg:#fff5fa;--card:#fff;--fg:#2b1b3d;--mut:#6f5f80;--line:#f0d3e4;--acc:#c4175c;--warn:#855200;--warnbg:#ffedb8;--bad:#b3202e;--badbg:#ffdfe1;--soft:#ffe3f0;--glow:#ffe9b8}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1a1230;--card:#261c42;--fg:#f6efff;--mut:#b8a9d4;--line:#43346a;--acc:#ff7eb3;--warn:#ffd474;--warnbg:#45340f;--bad:#ff9da5;--badbg:#4d1b2c;--soft:#3d2358;--glow:#3b2a55;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#1a1230;--card:#261c42;--fg:#f6efff;--mut:#b8a9d4;--line:#43346a;--acc:#ff7eb3;--warn:#ffd474;--warnbg:#45340f;--bad:#ff9da5;--badbg:#4d1b2c;--soft:#3d2358;--glow:#3b2a55;color-scheme:dark}
+:root{--bg:#fff5fa;--card:#fff;--fg:#2b1b3d;--mut:#6f5f80;--line:#f0d3e4;--acc:#c4175c;--warn:#855200;--warnbg:#ffedb8;--bad:#b3202e;--badbg:#ffdfe1;--soft:#ffe3f0;--glow:#ffe9b8;--onacc:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1a1230;--card:#261c42;--fg:#f6efff;--mut:#b8a9d4;--line:#43346a;--acc:#ff7eb3;--warn:#ffd474;--warnbg:#45340f;--bad:#ff9da5;--badbg:#4d1b2c;--soft:#3d2358;--glow:#3b2a55;--onacc:#2a0a1c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1a1230;--card:#261c42;--fg:#f6efff;--mut:#b8a9d4;--line:#43346a;--acc:#ff7eb3;--warn:#ffd474;--warnbg:#45340f;--bad:#ff9da5;--badbg:#4d1b2c;--soft:#3d2358;--glow:#3b2a55;--onacc:#2a0a1c;color-scheme:dark}
 *{box-sizing:border-box}
 body{min-height:100vh;background:radial-gradient(circle at 90% 0,var(--glow),transparent 340px),radial-gradient(circle at 0 30%,var(--soft),transparent 320px),var(--bg);color:var(--fg);font:16px/1.4 "Golos Text",system-ui,sans-serif}
-main{max-width:640px;margin:0 auto;padding-block:14px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:640px;margin:0 auto;padding-block:14px 24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 h1{font:600 22px/1.2 Unbounded,system-ui,sans-serif;color:var(--acc);margin:4px 0 14px}
 h2{font-size:15px;margin:22px 0 8px;color:var(--mut);letter-spacing:.04em;text-transform:uppercase}
 button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 14px;min-height:44px;cursor:pointer}
@@ -38,6 +38,18 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .mut{color:var(--mut);font-size:14px}
 .var.off{opacity:.55}.var.off .tag{opacity:1}
 .cupnote{display:block;margin-top:6px;font-size:13px;font-weight:600;color:var(--warn)}
+.step{display:inline-flex;align-items:center;gap:6px;flex:none}
+.step button{min-width:40px;min-height:40px;padding:0;border-radius:50%;font-size:20px;line-height:1}
+.step button.add{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
+.step b{min-width:1.2em;text-align:center;font-variant-numeric:tabular-nums}
+.head{flex-wrap:wrap}.head .name{flex:1 1 120px}
+.var{align-items:center}
+.var .right{display:inline-flex;align-items:center;gap:10px}
+.bar{position:sticky;bottom:max(8px,env(safe-area-inset-bottom,0px));margin-top:18px;background:var(--card);border:1px solid var(--acc);border-radius:20px;padding:12px 14px;box-shadow:0 8px 24px rgb(120 40 100/.25)}
+.bar .row{margin-bottom:8px}
+.barrow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.total{font:600 20px Unbounded,system-ui,sans-serif;color:var(--acc);font-variant-numeric:tabular-nums}
+.bar button.chip{min-height:36px;padding:6px 12px;font-size:14px}
 .perks{list-style:none;margin:20px 0 0;padding:0;display:grid;gap:8px}
 .perks li{background:var(--soft);border-radius:14px;padding:10px 14px}
 </style></head><body>
@@ -50,7 +62,8 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 <div id="chips" class="row" style="margin-bottom:6px"></div>
 <div id="list"><p class="mut">Загружаю меню…</p></div>
 <ul id="perks" class="perks"></ul>
-<p class="mut" style="margin-top:20px">Серым отмечено то, что сейчас закончилось. Заказывать можно у кассы.</p>
+<div id="bar" class="bar" hidden></div>
+<p class="mut" style="margin-top:20px">Серым отмечено то, что сейчас закончилось. Выбранное считается только для расчёта суммы, заказывать нужно у кассы.</p>
 </main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -62,24 +75,63 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=n=>Number(n).toLocaleString("ru-RU")+" сом";
 let items=null,cfg={},section="";
+const sel={},chosen={};
+const kindOf=m=>m.kind||((m.cat||"")==="Сладкое"?"food":"hot");
+const discounts=()=>[...(Number(cfg.cupRate)>0?[{n:"Со своим стаканом",a:Number(cfg.cupRate),per:"drink"}]:[]),...(Array.isArray(cfg.discounts)?cfg.discounts.filter(d=>d&&d.n&&Number(d.a)>0):[])];
+const perText=d=>`${d.n}: −${money(d.a)}${d.per==="order"?"":" за напиток"}`;
+
+/* what the guest picked, counting only what can be bought right now */
+function picked(){
+  const out=[];
+  (items||[]).forEach(m=>{
+    const kind=kindOf(m),gone=m.off||(cfg.noIce&&kind==="cold"),drink=kind!=="food";
+    if(gone)return;
+    if(sel[m.n])out.push({q:sel[m.n],p:Number(m.p),drink});
+    (m.v||[]).forEach(x=>{if(!x.off&&sel[m.n+", "+x.n])out.push({q:sel[m.n+", "+x.n],p:Number(x.p),drink})});
+  });
+  return out;
+}
+const step=(k,gone)=>gone?"":sel[k]?`<span class="step"><button data-k="${esc(k)}" data-d="-1" aria-label="Меньше">−</button><b>${sel[k]}</b><button data-k="${esc(k)}" data-d="1" aria-label="Больше">+</button></span>`:`<span class="step"><button class="add" data-k="${esc(k)}" data-d="1" aria-label="Добавить">+</button></span>`;
+
+function renderBar(){
+  const lines=picked(),count=lines.reduce((s,l)=>s+l.q,0),sum=lines.reduce((s,l)=>s+l.q*l.p,0),dq=lines.filter(l=>l.drink).reduce((s,l)=>s+l.q,0),ds=discounts();
+  const off=ds.reduce((s,d,i)=>s+(chosen[i]?(d.per==="order"?d.a:d.a*dq):0),0),disc=Math.min(sum,off);
+  $("bar").hidden=!count;
+  if(!count){return}
+  $("bar").innerHTML=`${ds.length?`<div class="row">${ds.map((d,i)=>`<button class="chip ${chosen[i]?"sel":""}" data-dc="${i}">🏷 ${esc(perText(d))}</button>`).join("")}</div>`:""}
+  <div class="barrow"><span>Выбрано: ${count}${disc?` · скидка −${money(disc)}`:""}</span><span class="total">${money(sum-disc)}</span><button id="clear" type="button">Очистить</button></div>`;
+}
 
 function render(){
   if(!items)return;
   const cats=[...new Set(items.map(m=>m.cat||"Другое"))];
   $("chips").innerHTML=["",...cats].map(c=>`<button data-c="${esc(c)}" class="${section===c?"sel":""}">${esc(c||"Всё")}</button>`).join("");
-  const banners=[cfg.noIce?"🧊 Холодных напитков сейчас нет: закончился лёд.":"",cfg.noCups?"🥤 Стаканчики закончились. Напитки только в свой стакан или кружку.":""].filter(Boolean);
+  const out=(Array.isArray(cfg.things)?cfg.things:[]).filter(t=>t&&t.off).map(t=>t.n);
+  const banners=[cfg.noIce?"🧊 Холодных напитков сейчас нет: закончился лёд.":"",cfg.noCups?"🥤 Стаканчики закончились. Напитки только в свой стакан или кружку.":"",out.length?"🚫 Сейчас нет: "+out.join(", "):""].filter(Boolean);
   $("banners").innerHTML=banners.map(t=>`<p class="note">${esc(t)}</p>`).join("");
-  const perks=[...(Number(cfg.cupRate)>0?[`🥤 Со своим стаканом на ${money(cfg.cupRate)} дешевле`]:[]),...(Array.isArray(cfg.notes)?cfg.notes:[])];
+  const perks=[...discounts().map(d=>"🏷 "+perText(d)),...(Array.isArray(cfg.notes)?cfg.notes:[])];
   $("perks").innerHTML=perks.map(t=>`<li>${esc(t)}</li>`).join("");
   $("list").innerHTML=cats.filter(c=>!section||c===section).map(c=>`<h2>${esc(c)}</h2>`+items.filter(m=>(m.cat||"Другое")===c).map(m=>{
-    const kind=m.kind||((m.cat||"")==="Сладкое"?"food":"hot"),noIce=cfg.noIce&&kind==="cold",gone=m.off||noIce;
+    const kind=kindOf(m),noIce=cfg.noIce&&kind==="cold",gone=m.off||noIce;
     return`
     <div class="dish ${gone?"off":""}">
-      <div class="head"><span class="name">${esc(m.n)}</span>${gone?`<span class="tag">${noIce&&!m.off?"нет льда":"закончилось"}</span>`:`<span class="price">${money(m.p)}</span>`}</div>
+      <div class="head"><span class="name">${esc(m.n)}</span>${gone?`<span class="tag">${noIce&&!m.off?"нет льда":"закончилось"}</span>`:`<span class="price">${money(m.p)}</span>${step(m.n,false)}`}</div>
       ${cfg.noCups&&kind!=="food"&&!gone?`<span class="cupnote">только со своим стаканом</span>`:""}
-      ${(m.v||[]).map(x=>`<div class="var ${x.off?"off":""}"><span>${esc(x.n)}</span>${x.off?`<span class="tag">нет</span>`:`<span>${money(x.p)}</span>`}</div>`).join("")}
+      ${(m.v||[]).map(x=>`<div class="var ${x.off?"off":""}"><span>${esc(x.n)}</span>${x.off?`<span class="tag">нет</span>`:`<span class="right"><span>${money(x.p)}</span>${gone?"":step(m.n+", "+x.n,false)}</span>`}</div>`).join("")}
     </div>`}).join("")).join("")||`<p class="mut">Меню пока пустое.</p>`;
+  renderBar();
 }
+$("list").addEventListener("click",e=>{
+  const b=e.target.closest("[data-k]");if(!b)return;
+  const k=b.dataset.k,q=(sel[k]||0)+Number(b.dataset.d);
+  if(q>0)sel[k]=Math.min(q,99);else delete sel[k];
+  render();
+});
+$("bar").addEventListener("click",e=>{
+  const c=e.target.closest("[data-dc]");
+  if(c){chosen[c.dataset.dc]=!chosen[c.dataset.dc];renderBar();return}
+  if(e.target.closest("#clear")){for(const k in sel)delete sel[k];for(const k in chosen)delete chosen[k];render()}
+});
 $("chips").addEventListener("click",e=>{const b=e.target.closest("[data-c]");if(b){section=b.dataset.c;render()}});
 
 /* theme: follows the phone unless a guest taps the button */
