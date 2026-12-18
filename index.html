@@ -79,10 +79,11 @@ input.h2in:focus{border-color:var(--line);background:var(--card)}
 .line input{min-width:0}
 nav{grid-template-columns:repeat(var(--nc,5),1fr)}
 nav button{font-size:13px}
+nav{display:flex;overflow-x:auto;scrollbar-width:none}nav button{flex:1 0 auto;white-space:nowrap}
 #app[data-tab="menu"],#app[data-tab="total"]{max-width:760px}
 @media (min-width:900px){
  main{max-width:1280px;padding-top:84px;padding-bottom:40px}
- nav{top:0;bottom:auto;border-top:0;border-bottom:1px solid var(--line);grid-template-columns:repeat(var(--nc,5),150px);justify-content:center;padding-top:calc(8px + env(safe-area-inset-top,0px))}
+ nav{top:0;bottom:auto;border-top:0;border-bottom:1px solid var(--line);justify-content:center;padding-top:calc(8px + env(safe-area-inset-top,0px))}
  .split{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(340px,1fr);gap:28px;align-items:start}
  .cart{position:sticky;top:84px;max-height:calc(100vh - 100px);overflow-y:auto}
  .split .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
@@ -112,6 +113,8 @@ nav button{font-size:13px}
 <script>
 /* settings of your Firebase project (not secret) */
 const FIREBASE_CONFIG={apiKey:"AIzaSyC94nIlPYoPwkD9EfreZ5_XbjIcykH0pZg",authDomain:"coffee-93cab.firebaseapp.com",projectId:"coffee-93cab",appId:"1:742733931305:web:12220bca6cf1f6f1a58d38"};
+const ext={online:[],reviews:[],ideas:[],rp:{},ip:{}};
+const DESC={"Эспрессо":"Маленький крепкий кофе: одна порция с насыщенным вкусом.","Американо":"Эспрессо, разбавленный горячей водой. Мягче и пьётся дольше.","Капучино":"Эспрессо с молоком и плотной молочной пеной.","Латте":"Много тёплого молока и немного эспрессо. Нежный, мягкий вкус.","Раф":"Кофе на сливках с ванильным сахаром. Сладкий и очень нежный.","Флэт уайт":"Двойной эспрессо с небольшим количеством молока. Крепче латте.","Какао":"Горячий шоколадный напиток на молоке, без кофе.","Чай":"Горячий чай, можно с лимоном.","Круассан":"Слоёная французская булочка, хрустящая снаружи.","Чизкейк":"Сливочный десерт на песочной основе."};
 const STAGES=["Не готовят","Готовят","Готов","Отдали"];
 const SAMPLE=[
 ["Кофе","Эспрессо",100],["Кофе","Американо",120],["Кофе","Капучино",170],["Кофе","Латте",180,[["с карамелью",210]]],["Кофе","Раф",220],["Кофе","Флэт уайт",200],
@@ -155,15 +158,29 @@ function connect(){
     const seen={};
     s.docs.forEach(d=>{const p="orders/"+d.id;seen[p]=1;if(!dirty[p])docs[p]=JSON.parse(JSON.stringify(d.data()))});
     if(!s.metadata.fromCache){clearTimeout(timer);problem="";ready=true;if(s.size<1000)Object.keys(docs).forEach(p=>{if(p.startsWith("orders/")&&!seen[p]&&!dirty[p])delete docs[p]})}
-    keep();status();refresh();
+    keep();status();refresh();queueStats();
   },fail));
   unsubs.push(db.doc("menu/main").onSnapshot(s=>{
     if(s.exists&&!dirty["menu/main"]){docs["menu/main"]=JSON.parse(JSON.stringify(s.data()));keep();refresh()}
+    if(me&&!canUse()&&(s.exists||ready))noAccess();
   },fail));
+  unsubs.push(db.collection("online").orderBy("created","desc").limit(300).onSnapshot(s=>{ext.online=s.docs.map(d=>d.data());refresh()},()=>{}));
+  if(isOwner()){
+    unsubs.push(db.collection("reviews").orderBy("created","desc").limit(300).onSnapshot(s=>{ext.reviews=s.docs.map(d=>d.data());refresh()},()=>{}));
+    unsubs.push(db.collection("ideas").orderBy("created","desc").limit(300).onSnapshot(s=>{ext.ideas=s.docs.map(d=>d.data());refresh()},()=>{}));
+    unsubs.push(db.collection("revPriv").limit(500).onSnapshot(s=>{ext.rp={};s.docs.forEach(d=>{ext.rp[d.id]=d.data()});refresh()},()=>{}));
+    unsubs.push(db.collection("ideasPriv").limit(500).onSnapshot(s=>{ext.ip={};s.docs.forEach(d=>{ext.ip[d.id]=d.data()});refresh()},()=>{}));
+  }
   unsubs.push(db.doc("settings/theme").onSnapshot(s=>{
     if(s.exists&&!dirty["settings/theme"]){docs["settings/theme"]={...s.data()};keep();paint()}
   },fail));
   Object.keys(dirty).forEach(push);
+}
+function noAccess(){
+  if(!me)return;
+  try{firebase.auth().signOut()}catch(e){}
+  disconnect();docs={};try{localStorage.removeItem("kassa")}catch(e){}
+  setTimeout(()=>{const m=$("lm");if(m){m.textContent="Этот аккаунт не для кассы. Гостям нужна страница меню.";m.hidden=false}},50);
 }
 const loginError=e=>({"auth/invalid-credential":"Неверная почта или пароль","auth/wrong-password":"Неверная почта или пароль","auth/user-not-found":"Неверная почта или пароль","auth/invalid-email":"Проверь почту","auth/too-many-requests":"Слишком много попыток, подожди немного","auth/network-request-failed":"Нет интернета","auth/invalid-api-key":"Неверный ключ в настройках Firebase"}[e.code]||"Не получилось войти: "+(e.code||e.message));
 
@@ -171,14 +188,16 @@ const loginError=e=>({"auth/invalid-credential":"Неверная почта и�
 const menuDoc=()=>docs["menu/main"]||{};
 const menu=()=>(menuDoc().items||SAMPLE).map(m=>{const cat=m.cat||SAMPLE.find(x=>x.n===m.n)?.cat||"Другое";return{...m,cat,v:m.v||[],kind:m.kind||(cat==="Сладкое"?"food":"hot")}});
 /* "now unavailable" switches live in the same document the public menu reads */
-const sw=()=>({deals:menuDoc().deals||[],ice:!!menuDoc().noIce,cups:!!menuDoc().noCups,rate:int(menuDoc().cupRate),notes:menuDoc().notes||[],things:menuDoc().things||[],discounts:menuDoc().discounts||[]});
+const sw=()=>({iceRate:int(menuDoc().iceRate),deals:menuDoc().deals||[],ice:!!menuDoc().noIce,cups:!!menuDoc().noCups,rate:int(menuDoc().cupRate),notes:menuDoc().notes||[],things:menuDoc().things||[],discounts:menuDoc().discounts||[]});
 const hasLink=(t,ty,v)=>(t.links||[]).some(l=>l.t===ty&&l.v===v);
 const blockedBy=m=>{const t=sw().things.find(t=>t.off&&(t.links||[]).some(l=>(l.t==="cat"&&l.v===m.cat)||(l.t==="item"&&l.v===m.n)));return t?t.n:""};
-const unavailable=m=>m.off||!!blockedBy(m);
+const altFor=m=>{const t=blockedBy(m);if(!t)return[];return mods().filter(g=>modApplies(g,m)).flatMap(g=>g.opts.filter(o=>o.ub===t&&!o.off).map(o=>({g:g.n,o:o.n})))};
+const unavailable=m=>m.off||(!!blockedBy(m)&&!altFor(m).length);
+const needsAlt=x=>{const m=menu().find(z=>z.n===x.bn);if(!m)return[];const a=altFor(m);return a.length&&!(x.m||[]).some(y=>a.some(z=>z.g===y.g&&z.o===y.n))?a:[]};
 const KINDS={hot:"🔥 Горячий",cold:"🧊 Холодный",food:"🍰 Еда"};
 const cats=()=>{const all=[...new Set(menu().map(m=>m.cat))],o=menuDoc().catOrder||[];return[...o.filter(c=>all.includes(c)),...all.filter(c=>!o.includes(c))]};
 /* inside a section: cheapest first by the base price (add-ons are not counted) */
-const idxIn=c=>menu().map((m,i)=>({m,i})).filter(x=>x.m.cat===c).sort((a,b)=>a.m.p-b.m.p||a.m.n.localeCompare(b.m.n,"ru")).map(x=>x.i);
+const idxIn=c=>{const ord=(menuDoc().itemOrder||{})[c];return menu().map((m,i)=>({m,i})).filter(x=>x.m.cat===c).sort((a,b)=>{if(ord){const ia=ord.indexOf(a.m.n),ib=ord.indexOf(b.m.n);if(ia>=0&&ib>=0)return ia-ib;if(ia>=0)return-1;if(ib>=0)return 1}return a.m.p-b.m.p||a.m.n.localeCompare(b.m.n,"ru")}).map(x=>x.i)};
 const eachIn=(c,fn)=>idxIn(c).map(i=>fn(menu()[i],i));
 /* add-on groups: one list of options, attached to sections or drinks, price is a surcharge */
 const mods=()=>(menuDoc().mods||[]).map(g=>({...g,opts:g.opts||[],cats:g.cats||[],items:g.items||[],not:g.not||[],ov:g.ov||{}}));
@@ -193,6 +212,10 @@ const acctOf=o=>o.acct?accts().find(a=>a.id===o.acct):null;
 const who=o=>acctOf(o)?acctOf(o).n:o.name;
 let me=null,forceOut=false;const OWNER_EMAIL="kassa@gmail.com";
 const isOwner=()=>!!me&&String(me.email||"").toLowerCase()===OWNER_EMAIL;
+const staffList=()=>(menuDoc().staff||[]).map(x=>String(x).toLowerCase());
+const isStaff=()=>!!me&&staffList().includes(String(me.email||"").toLowerCase());
+const canUse=()=>isOwner()||isStaff();
+const descOf=m=>m.desc??DESC[m.n]??"";
 const copyMenu=()=>JSON.parse(JSON.stringify(menu()));
 const orders=()=>Object.keys(docs).filter(p=>p.startsWith("orders/")).map(p=>docs[p]).sort((a,b)=>b.created-a.created);
 const itemsSum=o=>o.items.reduce((s,i)=>s+i.p*i.q,0);
@@ -216,19 +239,44 @@ const dlOf=o=>o.dl??(o.isDraft?sw().deals:[]);
 const dealLines=o=>dlOf(o).map(d=>({d,k:dealApps(d,o)})).filter(x=>x.k>0);
 const isDrink=i=>i.k==="hot"||i.k==="cold";
 const cupUnits=o=>o.items.some(i=>i.oc!=null)?o.items.filter(isDrink).reduce((s,i)=>s+Math.min(int(i.oc),i.q),0):(o.own?unitsOf(o.cups,drinks(o)):0);
+const iceUnits=o=>o.items.filter(i=>i.k==="cold").reduce((s,i)=>s+Math.min(int(i.ic),i.q),0);
 const discount=o=>{
   const dr=drinks(o);
+  const ice=int(o.isDraft?(int(o.irate)||sw().iceRate):o.irate)*iceUnits(o);
   const own=int(o.isDraft?(int(o.rate)||sw().rate):o.rate)*cupUnits(o);
   const ds=(o.ds||[]).reduce((s,d)=>s+(d.per==="order"?int(d.a):int(d.a)*unitsOf(d.c,dr)),0);
   const dl=dealLines(o).reduce((s,x)=>s+int(x.d.a)*x.k,0);
-  return Math.min(itemsSum(o),own+ds+dl);
+  return Math.min(itemsSum(o),own+ice+ds+dl);
 };
-const discNames=o=>{const cu=cupUnits(o);const n=[...(cu?["свой стакан"+(cu>1?" ×"+cu:"")]:[]),...(o.ds||[]).map(d=>d.n+(d.per!=="order"&&d.c>1?" ×"+d.c:"")),...dealLines(o).map(x=>"акция "+x.d.n+(x.k>1?" ×"+x.k:""))];return n.length?" ("+n.join(", ")+")":""};
+const discNames=o=>{const cu=cupUnits(o),iu=iceUnits(o)&&(o.isDraft?(int(o.irate)||sw().iceRate):o.irate)?iceUnits(o):0;const n=[...(cu?["свой стакан"+(cu>1?" ×"+cu:"")]:[]),...(iu?["свой лёд"+(iu>1?" ×"+iu:"")]:[]),...(o.ds||[]).map(d=>d.n+(d.per!=="order"&&d.c>1?" ×"+d.c:"")),...dealLines(o).map(x=>"акция "+x.d.n+(x.k>1?" ×"+x.k:""))];return n.length?" ("+n.join(", ")+")":""};
 const total=o=>itemsSum(o)-discount(o);
 const paid=(o,k)=>(o.pays||[]).reduce((s,x)=>s+(k?x[k]:x.c+x.b),0);
 const due=o=>o.cancelled||o.waived?0:total(o)-paid(o);
 const refund=o=>paid(o)-(o.cancelled?0:total(o));
-const update=(o,patch)=>{save("orders/"+o.id,{...o,...patch});render()};
+function setOnline(od,patch){const nd={...od,...patch},i=ext.online.findIndex(x=>x.id===od.id);if(i>=0)ext.online[i]=nd;if(db)db.doc("online/"+od.id).set(nd).catch(()=>alertIn("Не удалось обновить заявку гостя"))}
+function syncOnline(o){
+  if(!o.online)return;const od=ext.online.find(x=>x.id===o.online);if(!od)return;
+  const st=o.cancelled?"cancelled":o.stage>=3?"done":o.stage===2?"ready":"accepted";
+  if(od.status!==st||od.total!==total(o))setOnline(od,{status:st,total:total(o)});
+}
+const update=(o,patch)=>{const n={...o,...patch};save("orders/"+o.id,n);syncOnline(n);render()};
+let statTimer=null,lastStats="";
+function queueStats(){if(!isOwner()||!db)return;clearTimeout(statTimer);statTimer=setTimeout(computeStats,4000)}
+function computeStats(){
+  if(!isOwner()||!db)return;
+  const all=orders().filter(o=>!o.cancelled),menuNames=new Set(menu().map(m=>m.n));
+  const qty={};all.forEach(o=>o.items.forEach(i=>{const n=baseName(i.t);if(menuNames.has(n))qty[n]=(qty[n]||0)+i.q}));
+  const hit=Object.entries(qty).sort((a,b)=>b[1]-a[1])[0];
+  const byUid={};all.filter(o=>o.uid).forEach(o=>{const u=byUid[o.uid]||(byUid[o.uid]={n:o.name,sum:0,cnt:0});u.n=o.name||u.n;u.sum+=total(o);u.cnt++});
+  const ch={};all.filter(o=>o.church).forEach(o=>{const c=ch[o.church]||(ch[o.church]={n:o.church,cnt:0,sum:0});c.cnt++;c.sum+=total(o)});
+  const parts=[["Утро",6,11],["День",11,14],["После обеда",14,18],["Вечер",18,23],["Другое",0,24]].map(([n,a,b])=>({n,a,b,cnt:0,q:{}}));
+  all.forEach(o=>{const h=new Date(o.created).getHours(),p=parts.find(x=>x.n!=="Другое"&&h>=x.a&&h<x.b)||parts[4];p.cnt++;o.items.forEach(i=>{const n=baseName(i.t);p.q[n]=(p.q[n]||0)+i.q})});
+  const ages=[["до 14",0,14],["14–17",14,18],["18–24",18,25],["25–34",25,35],["35+",35,200]].map(([n,a,b])=>({n,a,b,cnt:0,sum:0}));
+  all.filter(o=>o.age).forEach(o=>{const g=ages.find(x=>o.age>=x.a&&o.age<x.b);if(g){g.cnt++;g.sum+=total(o)}});
+  const st={hit:hit?hit[0]:"",hitQty:hit?hit[1]:0,top:Object.values(byUid).sort((a,b)=>b.sum-a.sum).slice(0,10),churches:Object.values(ch).sort((a,b)=>b.cnt-a.cnt),parts:parts.filter(p=>p.cnt).map(p=>({n:p.n,cnt:p.cnt,top:Object.entries(p.q).sort((a,b)=>b[1]-a[1])[0]?.[0]||""})),ages:ages.filter(g=>g.cnt).map(g=>({n:g.n,cnt:g.cnt,sum:g.sum}))};
+  const js=JSON.stringify(st);if(js===lastStats)return;lastStats=js;
+  db.doc("stats/main").set({...st,u:Date.now()}).catch(()=>{lastStats=""});
+}
 function setPaid(o,cash,card){
   const c=cash-paid(o,"c"),b=card-paid(o,"b");
   return c||b?[...(o.pays||[]),{c,b,d:today()}]:(o.pays||[]);
@@ -282,11 +330,11 @@ function payForm(o){
 function card(o){
   const d=o.day===today()?"":` · ${o.day.slice(8)}.${o.day.slice(5,7)}`;
   return`<article class="card">
-  <div class="row"><span class="num">№${o.n}</span><span class="grow">${acctOf(o)?"🏢 ":""}${esc(who(o))} <span class="mut">${new Date(o.created).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}${d}</span></span><span class="sum">${money(total(o))}</span></div>
-  <div style="margin:6px 0">${o.items.map((i,k)=>{const s=i.s??o.stage,ctl=units(o)>1&&!o.cancelled;return`<div class="ln"><span>${esc(i.t)} × ${i.q}${isDrink(i)&&int(i.oc)>0?` <span class="tag">🥤 ${i.oc===i.q?"свой":i.oc+" из "+i.q}</span>`:""}${i.k==="cold"&&int(i.ic)>0?` <span class="tag">🧊 ${i.ic===i.q?"лёд":i.ic+" из "+i.q}</span>`:""}</span>${ctl?`<span class="lctl"><button class="small" data-a="lprev" data-id="${o.id}" data-i="${k}" aria-label="Назад">‹</button><span class="tag ${s===3?"ok":""}">${STAGES[s]}</span><button class="small" data-a="lnext" data-id="${o.id}" data-i="${k}" aria-label="Дальше">›</button>${i.q>1?`<button class="small" data-a="lsplit" data-id="${o.id}" data-i="${k}" aria-label="Разделить">÷</button>`:""}</span>`:""}</div>`}).join("")}</div>
+  <div class="row"><span class="num">№${o.n}</span><span class="grow">${o.online?"📱 ":""}${acctOf(o)?"🏢 ":""}${esc(who(o))} <span class="mut">${new Date(o.created).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}${d}</span></span><span class="sum">${money(total(o))}</span></div>
+  <div style="margin:6px 0">${o.items.map((i,k)=>{const s=i.s??o.stage,ctl=units(o)>1&&!o.cancelled;return`<div class="ln"><span>${esc(i.t)} × ${i.q}${isDrink(i)&&int(i.oc)>0?` <span class="tag">🥤 свой стакан${i.oc===i.q?"":": "+i.oc+" из "+i.q}</span>`:""}${i.k==="cold"&&int(i.ic)>0?` <span class="tag">🧊 свой лёд${i.ic===i.q?"":": "+i.ic+" из "+i.q}</span>`:""}</span>${ctl?`<span class="lctl"><button class="small" data-a="lprev" data-id="${o.id}" data-i="${k}" aria-label="Назад">‹</button><span class="tag ${s===3?"ok":""}">${STAGES[s]}</span><button class="small" data-a="lnext" data-id="${o.id}" data-i="${k}" aria-label="Дальше">›</button>${i.q>1?`<button class="small" data-a="lsplit" data-id="${o.id}" data-i="${k}" aria-label="Разделить">÷</button>`:""}</span>`:""}</div>`}).join("")}</div>
   ${unpaidServed(o)?`<div class="note" style="margin-bottom:6px">⚠️ Отдали, но не оплачено. Прими оплату, запиши в долг${isOwner()?" или нажми «Не долг»":""}.</div>`:""}
   ${o.note?`<div class="note" style="margin-bottom:6px">💬 ${esc(o.note)}</div>`:""}
-  ${o.to==="away"?`<span class="tag">🥡 С собой</span>`:""} ${discount(o)?`<span class="tag">🏷 Скидка −${money(discount(o))}${esc(discNames(o))}</span>`:""} ${waiting(o)} ${tag(o)} ${o.owe?`<span class="tag bad">Я должна сдачу ${money(o.owe)}</span>`:""} ${swapped(o)?`<span class="tag">Сдачу ${money(swapped(o))} перевела</span>`:""}
+  ${o.to==="away"?`<span class="tag">🥡 С собой</span>`:""} ${o.church?`<span class="tag">⛪ ${esc(o.church)}</span>`:""} ${discount(o)?`<span class="tag">🏷 Скидка −${money(discount(o))}${esc(discNames(o))}</span>`:""} ${waiting(o)} ${tag(o)} ${o.owe?`<span class="tag bad">Я должна сдачу ${money(o.owe)}</span>`:""} ${swapped(o)?`<span class="tag">Сдачу ${money(swapped(o))} перевела</span>`:""}
   ${o.cancelled?"":`<div class="stages">${STAGES.map((s,i)=>`<button data-a="stage" data-id="${o.id}" data-v="${i}" class="${o.stage===i?"sel":""}">${s}</button>`).join("")}</div>`}
   ${payId===o.id?payForm(o):`<div class="row" style="margin-top:8px">
    ${o.cancelled?(isOwner()?`<button data-a="restore" data-id="${o.id}">Вернуть заказ</button>`:""):`<button class="main" data-a="pay" data-id="${o.id}">Оплата</button>${isOwner()?`<button data-a="edit" data-id="${o.id}">Изменить</button>`:""}`}
@@ -369,7 +417,7 @@ function dealBlock(){
 const AK=(a,v,x="")=>a+":"+v+":"+x;
 function modEdit(g,gi){
   const open=modOpen===gi,applyN=menu().filter(m=>modApplies(g,m)).length;
-  const opt=(o,j)=>`<div class="line sub"><input class="grow" data-moname="${gi}:${j}" value="${esc(o.n)}" aria-label="Название"><span class="mut">+</span><input data-moprice="${gi}:${j}" inputmode="numeric" value="${int(o.p)}" style="width:64px" aria-label="Надбавка"><button class="small" data-a="moup" data-v="${gi}" data-j="${j}" aria-label="Выше">↑</button><button class="small" data-a="modown" data-v="${gi}" data-j="${j}" aria-label="Ниже">↓</button><button class="danger" data-a="model" data-v="${gi}" data-j="${j}" aria-label="Убрать">${armed===AK("model",gi,j)?"Убрать?":"✕"}</button></div>`;
+  const opt=(o,j)=>`<div class="line sub"><input class="grow" data-moname="${gi}:${j}" value="${esc(o.n)}" aria-label="Название"><span class="mut">+</span><input data-moprice="${gi}:${j}" inputmode="numeric" value="${int(o.p)}" style="width:64px" aria-label="Надбавка"><select data-moub="${gi}:${j}" aria-label="Заменяет"><option value="">не заменяет</option>${sw().things.map(t=>`<option value="${esc(t.n)}" ${o.ub===t.n?"selected":""}>заменяет: ${esc(t.n)}</option>`).join("")}</select><button class="small" data-a="moup" data-v="${gi}" data-j="${j}" aria-label="Выше">↑</button><button class="small" data-a="modown" data-v="${gi}" data-j="${j}" aria-label="Ниже">↓</button><button class="danger" data-a="model" data-v="${gi}" data-j="${j}" aria-label="Убрать">${armed===AK("model",gi,j)?"Убрать?":"✕"}</button></div>`;
   return`<div class="modg"><div class="line"><input class="grow" data-mname="${gi}" value="${esc(g.n)}" aria-label="Название группы"><button class="small ${open?"sel":""}" data-a="mgopen" data-v="${gi}">${open?"Свернуть":"Настроить"}</button><button class="danger" data-a="mgdel" data-v="${gi}" aria-label="Убрать группу">${armed===AK("mgdel",gi)?"Убрать?":"✕"}</button></div>
   <div class="mut">${g.opts.length?esc(g.opts.map(o=>o.n+" +"+int(o.p)).join(", ")):"Вариантов пока нет"} · подходит к напиткам: ${applyN}</div>
   ${open?`${g.opts.map(opt).join("")}
@@ -396,6 +444,34 @@ function acctBlock(a){
   <div class="row" style="margin-top:6px"><button class="small ${acctOpen===a.id?"sel":""}" data-a="aopen" data-v="${a.id}">Заказы (${open.length})</button>${debt?`<button class="small" data-a="asettle" data-v="${a.id}" data-k="c">${armed===AK("asettle",a.id,"c")?"Точно налом?":"Оплатили налом"}</button><button class="small" data-a="asettle" data-v="${a.id}" data-k="b">${armed===AK("asettle",a.id,"b")?"Точно безналом?":"Оплатили безналом"}</button>`:""}</div>
   ${acctOpen===a.id?`<div class="cards">${open.map(card).join("")||`<p class="mut">Открытых заказов нет.</p>`}</div>`:""}</div>`;
 }
+const closed=()=>menuDoc().closed||{on:false,until:"",reason:""};
+const schedule=()=>[...(menuDoc().schedule||[])].sort((a,b)=>(a.date||"").localeCompare(b.date||"")||(a.from||"").localeCompare(b.from||""));
+function pauseBlock(){
+  const c=closed();
+  return`<h2>Пауза</h2><div class="card">
+  <div class="line"><span>${c.on?"Сейчас не работаем":"Работаем"}</span><button class="small ${c.on?"danger sel":""}" data-a="ctog">${c.on?"Закрыто":"Открыто"}</button></div>
+  ${c.on?`<div class="row" style="margin-top:6px"><input id="clu" data-cl="until" value="${esc(c.until||"")}" placeholder="До скольки: 15:30" style="width:150px"><input class="grow" id="clr" data-cl="reason" value="${esc(c.reason||"")}" placeholder="Причина (можно не писать)"></div>`:""}
+  <p class="mut" style="margin-bottom:0">Когда закрыто, у гостей в меню появляется окно с этим сообщением.</p></div>`;
+}
+function scheduleBlock(){
+  const L=schedule();
+  return`<h2>График работы</h2><div class="card">
+  ${L.map(x=>`<div class="line"><input type="date" data-sch="${x.id}:date" value="${esc(x.date)}" style="width:150px"><input type="time" data-sch="${x.id}:from" value="${esc(x.from)}"><input type="time" data-sch="${x.id}:to" value="${esc(x.to)}"><button class="danger" data-a="sdel" data-v="${x.id}" aria-label="Убрать">✕</button></div><div class="sub"><input data-sch="${x.id}:note" value="${esc(x.note||"")}" placeholder="Заметка к дню" style="width:100%"></div>`).join("")||`<p class="mut" style="margin-top:0">Графика пока нет. Добавь дни, когда работаешь, гости увидят их в меню.</p>`}
+  <div class="row" style="margin-top:8px"><input type="date" id="sd" value="${today()}" style="width:150px"><input type="time" id="sf" value="10:00"><input type="time" id="st" value="18:00"><button data-a="sadd">Добавить день</button></div></div>`;
+}
+function churchBlock(){
+  const L=menuDoc().churches||[];
+  return`<h2>Церкви (для регистрации и статистики)</h2><div class="card">
+  ${L.map((c,i)=>`<div class="line"><input class="grow" data-chrn="${i}" value="${esc(c)}" aria-label="Название"><button class="danger" data-a="chdel" data-v="${i}" aria-label="Убрать">✕</button></div>`).join("")||`<p class="mut" style="margin-top:0">Список пуст. Гости выбирают церковь из него, чтобы одно название не писали по-разному.</p>`}
+  <div class="row" style="margin-top:8px"><input class="grow" id="chn" placeholder="Название церкви"><button data-a="chadd">Добавить</button></div></div>`;
+}
+function staffBlock(){
+  const L=menuDoc().staff||[];
+  return`<h2>Доступ к кассе (кассиры)</h2><div class="card">
+  ${L.map((c,i)=>`<div class="line"><span>${esc(c)}</span><button class="danger" data-a="stdel" data-v="${i}" aria-label="Убрать">✕</button></div>`).join("")||`<p class="mut" style="margin-top:0">Кассиров нет.</p>`}
+  <div class="row" style="margin-top:8px"><input class="grow" id="stm" placeholder="Почта кассира" inputmode="email"><button data-a="stadd">Добавить</button></div>
+  <p class="mut" style="margin-bottom:0">Сначала создай аккаунт в Firebase (Authentication → Add user), потом впиши его почту сюда. Кассир может принимать заказы и оплату, остальное ему закрыто.</p></div>`;
+}
 function nowBlock(){
   const S=sw(),addons=[...new Set(menu().flatMap(m=>m.v.map(x=>x.n)))],addonOff=n=>menu().some(m=>m.v.some(x=>x.n===n&&x.off));
   const row=(label,off,attrs)=>`<div class="line"><span>${esc(label)}</span><button class="small ${off?"danger sel":""}" ${attrs}>${off?"Нет":"Есть"}</button></div>`;
@@ -405,10 +481,12 @@ function nowBlock(){
   ${mods().flatMap((g,gi)=>g.opts.map((o,j)=>`<div class="line"><span>${esc(g.n)}: ${esc(o.n)}</span><button class="small ${o.off?"danger sel":""}" data-a="motog" data-v="${gi}" data-j="${j}">${o.off?"Нет":"Есть"}</button></div>`)).join("")}
   ${S.things.map((t,i)=>`<div class="line"><span><input data-tname="${i}" value="${esc(t.n)}" aria-label="Название" style="width:100%">${(t.links||[]).length?` <span class="mut">· связано: ${t.links.length}</span>`:""}</span><button class="small ${t.off?"danger sel":""}" data-a="thing" data-v="${i}">${t.off?"Нет":"Есть"}</button><button class="small ${linkFor===i?"sel":""}" data-a="tlinkopen" data-v="${i}">Связать</button><button class="danger" data-a="tdel" data-v="${i}" aria-label="Убрать">✕</button></div>${linkFor===i?`<div class="linkbox"><p class="mut" style="margin-top:0">Когда «${esc(t.n)}» закончилось, выбранное станет недоступно (в кассе и в меню):</p><div class="row">${cats().map(c=>`<button class="small ${hasLink(t,"cat",c)?"sel":""}" data-a="tlink" data-v="${i}" data-t="cat" data-x="${esc(c)}">Раздел: ${esc(c)}</button>`).join("")}${menu().map(m=>`<button class="small ${hasLink(t,"item",m.n)?"sel":""}" data-a="tlink" data-v="${i}" data-t="item" data-x="${esc(m.n)}">${esc(m.n)}</button>`).join("")}</div></div>`:""}`).join("")}
   <div class="row" style="margin-top:8px"><input class="grow" id="thn" placeholder="Своя добавка: сироп ваниль…"><button data-a="tadd">Добавить</button></div>
-  <p class="mut" style="margin-bottom:0">Нет льда: в кассе у холодного напитка отмечаешь, на какие порции лёд есть (гостям в меню холодные напитки скрываются). Нет стаканчиков: у каждого напитка отмечаешь «Свой стакан». Варианты добавок включаются и выключаются здесь. Своя вещь (молоко, сироп…) показывается гостям строкой «Сейчас нет», а «Связать» привязывает её к разделам или напиткам: они тоже станут недоступны. Название можно поправить прямо в строке.</p></div>
+  <p class="mut" style="margin-bottom:0">Нет льда: холодный напиток можно взять, только если гость принёс свой лёд (отмечаешь в заказе у нужного напитка). Нет стаканчиков: у каждого напитка отмечаешь «Свой стакан». Варианты добавок включаются и выключаются здесь. Своя вещь (молоко, сироп…) показывается гостям строкой «Сейчас нет», а «Связать» привязывает её к разделам или напиткам: они тоже станут недоступны. Название можно поправить прямо в строке. У варианта добавки можно выбрать «заменяет: молоко»: тогда, пока молока нет, напитки продаются только с этим вариантом (например, на альтернативном).</p></div>
   <h2>Скидки и заметки в меню</h2><div class="card">
   <label>Скидка за свой стакан, сом (за напиток)<input id="cr" inputmode="numeric" value="${S.rate||""}" placeholder="0"></label>
-  <p class="mut">Показывается гостям и применяется в заказе кнопкой «Со своим стаканом». Холодные и горячие напитки отмечай в позиции кнопкой 🔥/🧊, а выпечку и сладкое как «Еда».</p>
+  <label>Скидка за свой лёд, сом (за напиток)<input id="ir" inputmode="numeric" value="${S.iceRate||""}" placeholder="0"></label>
+  <p class="mut">Если гость принёс лёд в своём стакане. Применяется в заказе к холодным напиткам, отмеченным «Свой лёд».</p>
+  <p class="mut">Показывается гостям и применяется в заказе кнопкой «Свой стакан» у напитка. Холодные и горячие напитки отмечай в позиции кнопкой 🔥/🧊, а выпечку и сладкое как «Еда».</p>
   ${S.discounts.map((d,i)=>`<div class="line"><span>${esc(d.n)} <span class="mut">−${d.a}${d.per==="order"?" на заказ":" за напиток"}</span></span><button class="danger" data-a="ddel" data-v="${i}" aria-label="Убрать">✕</button></div>`).join("")}
   <div class="row" style="margin:8px 0 14px"><input class="grow" id="dsn" placeholder="Другая скидка: студентам…"><input id="dsa" inputmode="numeric" placeholder="Сом" style="width:80px"><button data-a="dper">${dper==="order"?"на заказ":"за напиток"}</button><button data-a="dadd">Добавить</button></div>
   ${S.notes.map((t,i)=>`<div class="line"><span>${esc(t)}</span><button class="danger" data-a="ndel" data-v="${i}" aria-label="Убрать">✕</button></div>`).join("")}
@@ -416,20 +494,21 @@ function nowBlock(){
 }
 
 const cupRow=(x,i)=>isDrink(x)&&(sw().rate>0||sw().cups)?`<div class="row" style="margin:2px 0 6px"><span class="mut">🥤 Свой стакан${sw().rate?` (−${sw().rate})`:""}:</span><span class="stp"><button data-a="oc" data-v="${i}" data-d="-1" aria-label="Меньше">−</button><b>${Math.min(int(x.oc),x.q)} из ${x.q}</b><button data-a="oc" data-v="${i}" data-d="1" aria-label="Больше">+</button></span></div>`:"";
-const iceRow=(x,i)=>x.k==="cold"&&sw().ice?`<div class="row" style="margin:2px 0 6px"><span class="mut">🧊 Лёд есть:</span><span class="stp"><button data-a="ic" data-v="${i}" data-d="-1" aria-label="Меньше">−</button><b>${Math.min(int(x.ic),x.q)} из ${x.q}</b><button data-a="ic" data-v="${i}" data-d="1" aria-label="Больше">+</button></span></div>`:"";
+const iceRow=(x,i)=>x.k==="cold"?`<div class="row" style="margin:2px 0 6px"><span class="mut">🧊 Свой лёд${sw().iceRate?` (−${sw().iceRate})`:""}:</span><span class="stp"><button data-a="ic" data-v="${i}" data-d="-1" aria-label="Меньше">−</button><b>${Math.min(int(x.ic),x.q)} из ${x.q}</b><button data-a="ic" data-v="${i}" data-d="1" aria-label="Больше">+</button></span></div>`:"";
 const views={
 new(){
   const t=total(draft);
   return`<div class="split"><div class="pane"><h1>${draft.id?"Изменить заказ":"Новый заказ"}</h1>
-  ${sw().ice?`<div class="note">🧊 Льда нет: у холодного напитка отмечай, на какие порции лёд уже есть.</div>`:""}${sw().cups?`<div class="note">🥤 Стаканчиков нет: у каждого напитка отмечай «Свой стакан».</div>`:""}${sw().things.some(t=>t.off)?`<div class="note">🚫 Сейчас нет: ${esc(sw().things.filter(t=>t.off).map(t=>t.n).join(", "))}</div>`:""}
+  ${closed().on?`<div class="note">⏸ Сейчас не работаем${closed().until?" до "+esc(closed().until):""}${closed().reason?": "+esc(closed().reason):""}. Гости видят это в меню.</div>`:""}
+  ${sw().ice?`<div class="note">🧊 Льда нет: холодный напиток только если гость принёс свой лёд. Отмечай «Свой лёд» у нужного напитка.</div>`:""}${sw().cups?`<div class="note">🥤 Стаканчиков нет: у каждого напитка отмечай «Свой стакан».</div>`:""}${sw().things.some(t=>t.off)?`<div class="note">🚫 Сейчас нет: ${esc(sw().things.filter(t=>t.off).map(t=>t.n).join(", "))}</div>`:""}
   <div class="row" style="margin-bottom:8px">${["",...cats()].map(c=>`<button data-a="section" data-v="${esc(c)}" class="${section===c?"sel":""}">${esc(c||"Всё")}</button>`).join("")}</div>
-  ${cats().filter(c=>!section||c===section).map(c=>`${section?"":`<h2>${esc(c)}</h2>`}<div class="grid">${eachIn(c,(m,i)=>`<button data-a="add" data-v="${i}" ${unavailable(m)?'disabled class="off"':""}>${esc(m.n)}<small>${m.off?"закончилось":m.kind==="cold"&&sw().ice?"льда нет: отметь где есть":blockedBy(m)?"нет: "+esc(blockedBy(m)):money(m.p)}</small></button>`).join("")}</div>`).join("")}
+  ${cats().filter(c=>!section||c===section).map(c=>`${section?"":`<h2>${esc(c)}</h2>`}<div class="grid">${eachIn(c,(m,i)=>`<button data-a="add" data-v="${i}" ${unavailable(m)?'disabled class="off"':""}>${esc(m.n)}<small>${m.off?"закончилось":blockedBy(m)?"нет: "+esc(blockedBy(m))+(altFor(m).length?", есть на: "+esc(altFor(m).map(a=>a.o).join(", ")):""):money(m.p)}</small></button>`).join("")}</div>`).join("")}
   <h2>Чего нет в меню</h2>
   <div class="row"><input class="grow" id="xn" placeholder="Что просят"><input id="xp" inputmode="numeric" placeholder="Цена" style="width:90px"><button data-a="custom">Добавить</button></div>
   </div><div class="cart">
   <h2>Заказ</h2>
   <div class="card">
-  ${draft.items.length?draft.items.map((x,i)=>`<div class="item"><div class="line"><span>${esc(x.t)} <span class="mut">${x.p}</span>${menu().some(m=>unavailable(m)&&(x.t===m.n||x.t.startsWith(m.n+", ")))?` <span class="tag bad">закончилось</span>`:""}</span><button data-a="less" data-v="${i}" aria-label="Меньше">−</button><b>${x.q}</b><button data-a="more" data-v="${i}" aria-label="Больше">+</button></div>${options(x,i)}${iceRow(x,i)}${cupRow(x,i)}</div>`).join(""):`<div class="mut">Нажимай на позиции меню, они появятся здесь.</div>`}
+  ${draft.items.length?draft.items.map((x,i)=>`<div class="item"><div class="line"><span>${esc(x.t)} <span class="mut">${x.p}</span>${menu().some(m=>unavailable(m)&&(x.t===m.n||x.t.startsWith(m.n+", ")))?` <span class="tag bad">закончилось</span>`:""}${needsAlt(x).length?` <span class="tag bad">выбери: ${esc(needsAlt(x).map(a=>a.o).join(" / "))}</span>`:""}</span><button data-a="less" data-v="${i}" aria-label="Меньше">−</button><b>${x.q}</b><button data-a="more" data-v="${i}" aria-label="Больше">+</button></div>${options(x,i)}${iceRow(x,i)}${cupRow(x,i)}</div>`).join(""):`<div class="mut">Нажимай на позиции меню, они появятся здесь.</div>`}
   ${sw().discounts.map((d,i)=>{const x=(draft.ds||[]).find(y=>y.n===d.n);return`<div class="row" style="margin-top:8px"><button data-a="dtoggle" data-v="${i}" class="${x?"sel":""}">🏷 ${esc(d.n)} (−${d.a}${d.per==="order"?"":" за напиток"})</button>${x&&d.per!=="order"?`<span class="stp"><button data-a="dcount" data-n="${esc(d.n)}" data-v="-1">−</button><b>${x.c??1}</b><button data-a="dcount" data-n="${esc(d.n)}" data-v="1">+</button></span>`:""}</div>`}).join("")}
   ${dealLines(draft).map(x=>`<div class="mut" style="margin-top:6px">🎁 Акция «${esc(x.d.n)}»${x.k>1?" ×"+x.k:""}: −${money(int(x.d.a)*x.k)}</div>`).join("")}
   ${((draft.ds||[]).some(x=>x.per!=="order"))&&!drinks(draft)?`<div class="mut" style="margin-top:6px">В заказе нет напитков, скидка за напиток не считается.</div>`:""}
@@ -437,6 +516,7 @@ new(){
   <div class="row" style="margin:10px 0"><span class="grow">Итого</span><span class="num">${money(t)}</span></div>
   <input id="dn" placeholder="Имя или столик (для долга обязательно)" data-f="draft.name" value="${esc(draft.name)}">
   <input id="dc" placeholder="Комментарий: без сахара, погорячее…" data-f="draft.note" value="${esc(draft.note)}" style="margin-top:8px">
+  ${(menuDoc().churches||[]).length?`<div class="row" style="margin-top:8px"><span class="mut">⛪ Церковь:</span>${menuDoc().churches.map(c=>`<button class="small ${draft.church===c?"sel":""}" data-a="dchurch" data-v="${esc(c)}">${esc(c)}</button>`).join("")}</div>`:""}
   <div class="row" style="margin-top:8px">${[["here","Здесь"],["away","С собой"]].map(([k,l])=>`<button data-a="to" data-v="${k}" class="${draft.to===k?"sel":""}">${l}</button>`).join("")}</div>
   ${draft.id?"":`<h2>Оплата</h2><div class="row">${[["later","Не оплачено"],["cash","Нал"],["card","Безнал"],["mix","Частями"],["debt","Долг"]].map(([k,l])=>`<button data-a="mode" data-v="${k}" class="${draft.mode===k?"sel":""}">${l}</button>`).join("")}</div>
   ${draft.mode==="debt"&&accts().length?`<div class="row" style="margin-top:8px"><span class="mut">Или на счёт:</span>${accts().map(a=>`<button class="small ${draft.acct===a.id?"sel":""}" data-a="dacct" data-v="${a.id}">🏢 ${esc(a.n)}</button>`).join("")}</div>`:""}
@@ -452,6 +532,22 @@ orders(){
   const list=all.filter(o=>filter==="cancel"?o.cancelled&&(o.day===t||refund(o)>0):filter==="all"?!o.cancelled&&o.day===t:o.owe>0||refund(o)>0||unpaidServed(o)||(!o.cancelled&&o.stage<3&&(o.day===t||(due(o)>0&&!o.debt))));
   return`<h1>Заказы</h1><div class="row" style="margin-bottom:10px">${[["active","В работе"],["all","Все за сегодня"],["cancel","Отменённые"]].map(([k,l])=>`<button data-a="filter" data-v="${k}" class="${filter===k?"sel":""}">${l}</button>`).join("")}</div>
   ${list.length?`<div class="cards">${list.map(card).join("")}</div>`:`<p class="mut">${ready?"Здесь пока пусто.":"Загружаю…"}</p>`}`;
+},
+online(){
+  const L=ext.online,news=L.filter(x=>x.status==="new"),rest=L.filter(x=>x.status!=="new").slice(0,15);
+  const lines=x=>x.items.map(i=>`${esc(i.t)} × ${i.q}${int(i.oc)?` <span class="tag">🥤 свой стакан${i.oc===i.q?"":": "+i.oc+" из "+i.q}</span>`:""}${int(i.ic)?` <span class="tag">🧊 свой лёд${i.ic===i.q?"":": "+i.ic+" из "+i.q}</span>`:""}`).join("<br>");
+  const ST={accepted:"принят",ready:"готов",done:"выдан",cancelled:"отменён",rejected:"отклонён"};
+  return`<h1>Онлайн-заказы</h1><p class="mut">Гость собирает заказ в меню, подходит и называет имя или код. Нажми «Принять»: заказ получит номер, потом прими оплату.</p>
+  <div class="cards">${news.map(x=>`<article class="card"><div class="row"><span class="num">Код ${esc(x.code)}</span><span class="grow">📱 ${esc(x.name)} <span class="mut">${x.age?x.age+" лет":""} ${x.church?"· ⛪ "+esc(x.church):""}</span></span><span class="sum">${money(x.total||0)}</span></div><div style="margin:6px 0">${lines(x)}</div>${x.note?`<div class="note">💬 ${esc(x.note)}</div>`:""}<div class="row"><button class="main grow" data-a="oacc" data-id="${x.id}">Принять</button><button class="danger" data-a="orej" data-id="${x.id}">Отклонить</button></div></article>`).join("")||`<p class="mut">Новых заявок нет.</p>`}</div>
+  ${rest.length?`<h2>Недавние</h2><div class="card">${rest.map(x=>`<div class="line"><span>${x.n?"№"+x.n:"код "+esc(x.code)} · ${esc(x.name)}</span><span class="tag ${x.status==="rejected"||x.status==="cancelled"?"bad":"ok"}">${ST[x.status]||x.status}</span></div>`).join("")}</div>`:""}`;
+},
+guests(){
+  const R=ext.reviews,avg=R.length?R.reduce((s,r)=>s+r.stars,0)/R.length:0;
+  const who2=(p,pr)=>`${esc(pr?pr.name:p.name||"?")}${p.anon?` <span class="tag">анонимно на сайте</span>`:""}${pr&&pr.church?` <span class="mut">⛪ ${esc(pr.church)}</span>`:""}`;
+  const post=(p,k,pr)=>`<article class="card"><div class="row"><span class="grow">${who2(p,pr)}<br><span class="mut">${new Date(p.created).toLocaleString("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}${p.item?" · "+esc(p.item):""}</span></span>${p.stars?`<span class="sum">${"★".repeat(p.stars)}${"☆".repeat(5-p.stars)}</span>`:""}</div><p style="margin:6px 0;overflow-wrap:anywhere">${esc(p.text)}</p>${(p.media||[]).map(m=>`<img src="${esc(m)}" alt="" style="height:90px;border-radius:10px;margin-right:6px">`).join("")}${p.reply?`<div class="note">Ответ: ${esc(p.reply.text)}</div>`:""}<div class="row" style="margin-top:6px"><input class="grow" id="rr_${p.id}" placeholder="Ответить от кофейни" value="${esc(p.reply?p.reply.text:"")}"><button data-a="rrep" data-id="${p.id}" data-k="${k}">Ответить</button><button class="danger" data-a="rdel" data-id="${p.id}" data-k="${k}">${armed==="rdel"+p.id?"Точно?":"✕"}</button></div></article>`;
+  return`<h1>Гости</h1><div class="card"><div class="line"><span>Средний рейтинг</span><span class="sum">${R.length?"★ "+avg.toFixed(1)+" ("+R.length+")":"нет оценок"}</span></div></div>
+  <h2>Отзывы</h2><div class="cards">${R.map(p=>post(p,"reviews",ext.rp[p.id])).join("")||`<p class="mut">Пока нет.</p>`}</div>
+  <h2>Идеи для кофейни</h2><div class="cards">${ext.ideas.map(p=>post(p,"ideas",ext.ip[p.id])).join("")||`<p class="mut">Пока нет.</p>`}</div>`;
 },
 unpaid(){
   const list=orders().filter(unpaidServed);
@@ -474,21 +570,23 @@ total(){
   const d=days[t]||{c:0,b:0,s:0};
   const line=(l,v)=>`<div class="line"><span>${l}</span><span class="sum">${v}</span></div>`;
   return`<h1>Итоги за сегодня</h1>
-  <div class="card">${line("Получено налом",money(d.c))}${line("Получено безналом",money(d.b))}${line("Всего получено",money(d.c+d.b))}${d.s?line("Сдачу вернула переводом (уже учтено)",money(d.s)):""}${line("Чужая сдача в кассе (я должна)",money(all.reduce((s,o)=>s+(o.owe||0),0)))}</div>
+  <div class="card">${line("Получено налом",money(d.c))}${line("Получено безналом",money(d.b))}${line("Всего получено",money(d.c+d.b))}${d.s?line("Сдачу вернула переводом (уже учтено)",money(d.s)):""}${line("Рейтинг отзывов",ext.reviews.length?"★ "+(ext.reviews.reduce((s,r)=>s+r.stars,0)/ext.reviews.length).toFixed(1)+" ("+ext.reviews.length+")":"нет")}${line("Чужая сдача в кассе (я должна)",money(all.reduce((s,o)=>s+(o.owe||0),0)))}</div>
   <div class="card">${line("Заказов",mine.length)}${line("Сумма заказов",money(mine.reduce((s,o)=>s+total(o),0)))}${line("Не оплачено (без долгов)",money(all.filter(o=>!o.debt&&due(o)>0).reduce((s,o)=>s+due(o),0)))}${line("Долги за все дни",money(all.filter(o=>o.debt&&due(o)>0).reduce((s,o)=>s+due(o),0)))}${line("из них организации",money(all.filter(o=>o.debt&&acctOf(o)&&due(o)>0).reduce((s,o)=>s+due(o),0)))}</div>
   <h2>Что заказывали</h2><div class="card">${Object.entries(sold).sort((a,b)=>b[1]-a[1]).map(([n,q])=>line(esc(n),q)).join("")||`<span class="mut">Пока ничего.</span>`}</div>
   <h2>Другие дни</h2><div class="card">${Object.keys(days).filter(k=>k!==t).sort().reverse().map(k=>`<div class="line"><span>${k.slice(8)}.${k.slice(5,7)}<br><small class="mut">нал ${days[k].c} · безнал ${days[k].b}</small></span>${purgeButton(k,"Удалить")}</div>`).join("")||`<span class="mut">Пока нет.</span>`}</div>
-  <h2>Очистить историю</h2><div class="card"><p class="mut" style="margin-top:0">Удаляется навсегда. Долги, неоплаченные заказы и невыданная сдача остаются.</p><div class="row">${purgeButton(t,"Удалить сегодня")}${purgeButton("all","Очистить всё")}</div></div>`;
+  <h2>Очистить историю</h2><div class="card"><p class="mut" style="margin-top:0">Удаляется навсегда. Долги, неоплаченные заказы и невыданная сдача остаются.</p><div class="row">${purgeButton(t,"Удалить сегодня")}${purgeButton("all","Очистить всё")}</div></div>
+  <h2>Начать с нуля</h2><div class="card"><p class="mut" style="margin-top:0">Удаляет вообще все заказы, в том числе долги, неоплаченные и сдачу. Меню, цены, добавки, график и названия счетов остаются.</p>${armed==="wipe2"?`<button class="danger" data-a="wipe2">Последний раз: удалить всё навсегда</button>`:`<button class="danger" data-a="wipe">${armed==="wipe"?"Точно стереть всё?":"Стереть вообще всё"}</button>`}</div>`;
 },
 menu(){
   const price=(key,p,label)=>`<input id="mp${key}" data-price="${key}" inputmode="numeric" value="${p}" aria-label="Цена: ${esc(label)}" style="width:90px">`;
   const del=(key,attrs)=>`<button class="danger" ${attrs} aria-label="Убрать">${armed===key?"Убрать?":"✕"}</button>`;
   return`<h1>Меню и цены</h1><p class="mut">Сначала тут примерное меню. Поменяй на своё. «+ вариант» добавляет, например, «с карамелью». Кнопка «Есть» ставит позицию в стоп-лист.</p>
-  ${nowBlock()}${modBlock()}${dealBlock()}
+  ${pauseBlock()}${scheduleBlock()}${churchBlock()}${staffBlock()}${nowBlock()}${modBlock()}${dealBlock()}
   <p class="mut" style="margin-bottom:0">Разделы: название можно поправить прямо в заголовке, стрелки меняют порядок. Внутри раздела позиции идут от дешёвых к дорогим по основной цене.</p>
-  ${cats().map((c,ci)=>`<div class="hrow"><input class="h2in" data-cname="${esc(c)}" value="${esc(c)}" aria-label="Название раздела"><button class="small" data-a="catup" data-v="${ci}" aria-label="Выше">↑</button><button class="small" data-a="catdown" data-v="${ci}" aria-label="Ниже">↓</button></div><div class="card">${eachIn(c,(m,i)=>`<div class="line"><span>${esc(m.n)}</span><button class="small ${m.off?"danger sel":""}" data-a="off" data-v="${i}">${m.off?"Нет":"Есть"}</button>${price(i,m.p,m.n)}${del("m"+i,`data-a="mdel" data-v="${i}"`)}</div>
+  ${cats().map((c,ci)=>`<div class="hrow"><input class="h2in" data-cname="${esc(c)}" value="${esc(c)}" aria-label="Название раздела">${(menuDoc().itemOrder||{})[c]?`<button class="small" data-a="ireset" data-v="${esc(c)}">По цене</button>`:""}<button class="small" data-a="catup" data-v="${ci}" aria-label="Выше">↑</button><button class="small" data-a="catdown" data-v="${ci}" aria-label="Ниже">↓</button></div><div class="card">${eachIn(c,(m,i)=>`<div class="line"><span><input data-iname="${i}" value="${esc(m.n)}" aria-label="Название" style="width:100%"></span><button class="small ${m.off?"danger sel":""}" data-a="off" data-v="${i}">${m.off?"Нет":"Есть"}</button>${price(i,m.p,m.n)}${del("m"+i,`data-a="mdel" data-v="${i}"`)}</div>
   ${m.v.map((x,j)=>`<div class="line sub"><span>${x.g?`<span class="mut">${esc(x.g)}: </span>`:""}<input data-vname="${i}:${j}" value="${esc(x.n)}" aria-label="Название" style="width:100%"></span>${price(i+":"+j,x.p,m.n+" "+x.n)}${del("v"+i+":"+j,`data-a="vdel" data-v="${i}" data-j="${j}"`)}</div>`).join("")}
-  ${varFor===i?`<div class="sub"><div class="row"><input id="vg" placeholder="Группа: сироп" style="width:140px"><input class="grow" id="vn" placeholder="карамель"></div><div class="row" style="margin-top:6px"><input id="vp" inputmode="numeric" placeholder="Цена" style="width:90px"><button class="main" data-a="vadd" data-v="${i}">Добавить</button>${[...new Set(menu().flatMap(y=>y.v.map(x=>x.g).filter(Boolean)))].map(g=>`<button class="small" data-a="vgrp" data-v="${esc(g)}">${esc(g)}</button>`).join("")}</div></div>`:`<div class="row sub"><button class="small" data-a="vopen" data-v="${i}">+ вариант</button><button class="small" data-a="kind" data-v="${i}">${KINDS[m.kind]}</button></div>`}`).join("")}</div>`).join("")}
+  <div class="sub"><input data-idesc="${i}" value="${esc(descOf(m))}" placeholder="Что это? Описание для гостей" style="width:100%"></div>
+  ${varFor===i?`<div class="sub"><div class="row"><input id="vg" placeholder="Группа: сироп" style="width:140px"><input class="grow" id="vn" placeholder="карамель"></div><div class="row" style="margin-top:6px"><input id="vp" inputmode="numeric" placeholder="Цена" style="width:90px"><button class="main" data-a="vadd" data-v="${i}">Добавить</button>${[...new Set(menu().flatMap(y=>y.v.map(x=>x.g).filter(Boolean)))].map(g=>`<button class="small" data-a="vgrp" data-v="${esc(g)}">${esc(g)}</button>`).join("")}</div></div>`:`<div class="row sub"><button class="small" data-a="vopen" data-v="${i}">+ вариант</button><button class="small" data-a="kind" data-v="${i}">${KINDS[m.kind]}</button><button class="small" data-a="iup" data-v="${i}" aria-label="Выше">↑</button><button class="small" data-a="idown" data-v="${i}" aria-label="Ниже">↓</button></div>`}`).join("")}</div>`).join("")}
   <h2>Новая позиция</h2>
   <div class="card">
   <label>Раздел<input id="nc" placeholder="Например, Сладкое" value="${esc(newCat)}"></label>
@@ -498,19 +596,19 @@ menu(){
   <p><button class="main" data-a="tab" data-v="new">Готово</button></p>`;
 }};
 
-const STAFF_TABS=["new","orders","unpaid"];
+const STAFF_TABS=["new","orders","online","unpaid"];
 function render(){
   if(!isOwner()&&!STAFF_TABS.includes(tab))tab="new";
-  const keepVals={};["xn","xp","nn","np","nc","vn","vp","vg","nt","thn","dsn","dsa","dln","dla","mgn","mon","mop","acn"].forEach(i=>{if($(i))keepVals[i]=$(i).value});
+  const keepVals={};["xn","xp","nn","np","nc","vn","vp","vg","nt","thn","dsn","dsa","dln","dla","mgn","mon","mop","acn","chn","stm"].forEach(i=>{if($(i))keepVals[i]=$(i).value});
   const ws=scrollY,cartEl=document.querySelector(".cart"),cs=cartEl?cartEl.scrollTop:0;
   $("view").innerHTML=views[tab]();
   for(const i in keepVals)if($(i))$(i).value=keepVals[i];
   const c2=document.querySelector(".cart");if(c2&&cs)c2.scrollTop=cs;
   if(scrollY!==ws)scrollTo(0,ws);
   const n=orders().filter(o=>!o.cancelled&&o.day===today()&&o.stage<3).length;
-  const u=orders().filter(unpaidServed).length;
+  const u=orders().filter(unpaidServed).length,on=ext.online.filter(x=>x.status==="new").length;
   $("app").dataset.tab=tab;
-  const tabs=[["new","Новый"],["orders","Заказы"+(n?" · "+n:"")],["unpaid","Не оплачено"+(u?" · "+u:"")],["debts","Долги"],["total","Итоги"]].filter(t=>isOwner()||STAFF_TABS.includes(t[0]));
+  const tabs=[["new","Новый"],["orders","Заказы"+(n?" · "+n:"")],["online","Онлайн"+(on?" · "+on:"")],["unpaid","Не оплачено"+(u?" · "+u:"")],["debts","Долги"],["guests","Гости"],["total","Итоги"]].filter(t=>isOwner()||STAFF_TABS.includes(t[0]));
   $("nav").style.setProperty("--nc",tabs.length);
   $("nav").innerHTML=tabs.map(([k,l])=>`<button data-a="tab" data-v="${k}" class="${tab===k?"sel":""}">${l}</button>`).join("");
 }
@@ -522,9 +620,10 @@ const setMenu=patch=>{save("menu/main",{...menuDoc(),...patch});render()};
 function submit(){
   if(!draft.items.length){msg="Добавь хотя бы одну позицию";return}
   const items=draft.items.map(x=>({...x})),name=draft.name.trim(),note=draft.note.trim(),to=draft.to;
-  const cups=cupUnits(draft),own=cups>0,rate=own?(int(draft.rate)||sw().rate):0,ds=(draft.ds||[]).map(d=>({...d}));
-  if(draft.id){const o=docs["orders/"+draft.id];if(o)save("orders/"+o.id,{...o,items,name,note,to,own,rate,cups,ds,stage:Math.min(...items.map(x=>x.s??o.stage))});draft=blank();tab="orders";return}
-  if(sw().ice&&draft.items.filter(i=>i.k==="cold").some(i=>int(i.ic)<i.q)){msg="Льда нет: у каждого холодного напитка отметь «Лёд есть» или убери его";return}
+  const iu=iceUnits(draft),irate=iu>0?(int(draft.irate)||sw().iceRate):0,cups=cupUnits(draft),own=cups>0,rate=own?(int(draft.rate)||sw().rate):0,ds=(draft.ds||[]).map(d=>({...d}));
+  if(draft.id){const o=docs["orders/"+draft.id];if(o)save("orders/"+o.id,{...o,items,name,note,to,own,rate,cups,irate,ds,church:draft.church||"",stage:Math.min(...items.map(x=>x.s??o.stage))});draft=blank();tab="orders";return}
+  const na=draft.items.find(x=>needsAlt(x).length);if(na){msg="«"+na.bn+"»: обычного нет, выбери "+needsAlt(na).map(a=>a.o).join(" или ");return}
+  if(sw().ice&&draft.items.filter(i=>i.k==="cold").some(i=>int(i.ic)<i.q)){msg="Льда нет: у каждого холодного напитка отметь «Свой лёд» (гость принёс) или убери его";return}
   if(sw().cups&&cups<drinks(draft)){msg="Стаканчиков нет: у каждого напитка отметь «Свой стакан» или убери напиток";return}
   const sum=total(draft),m=draft.mode;
   const c=m==="cash"?sum:m==="mix"?int(draft.cash):0,b=m==="card"?sum:m==="mix"?int(draft.card):0;
@@ -535,7 +634,7 @@ function submit(){
   if(owe&&!name&&!ac){msg="Напиши имя, кому должна сдачу";return}
   const t=today(),id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   const num=Math.max(0,...orders().filter(o=>o.day===t).map(o=>o.n))+1;
-  save("orders/"+id,{id,n:num,day:t,created:Date.now(),name:name||(ac?ac.n:""),acct:ac?ac.id:null,note,to,own,rate,cups,ds,dl:JSON.parse(JSON.stringify(draft.dl??sw().deals)),owe,swaps,items,stage:0,debt:m==="debt",cancelled:false,pays:c||b?[{c,b,d:t}]:[]});
+  save("orders/"+id,{id,n:num,day:t,created:Date.now(),name:name||(ac?ac.n:""),acct:ac?ac.id:null,irate,church:draft.church||"",note,to,own,rate,cups,ds,dl:JSON.parse(JSON.stringify(draft.dl??sw().deals)),owe,swaps,items,stage:0,debt:m==="debt",cancelled:false,pays:c||b?[{c,b,d:t}]:[]});
   draft=blank();tab="orders";filter="active";
 }
 /* lines of a saved order as an editable draft (old orders had one cup count for the whole order) */
@@ -549,12 +648,12 @@ document.addEventListener("click",e=>{
   const el=e.target.closest("[data-a]");if(!el)return;
   const a=el.dataset.a,v=el.dataset.v,o=docs["orders/"+el.dataset.id];
   msg="";
-  const STAFF_OK=["chg","tab","filter","section","add","swap","mod","oc","custom","more","less","mode","to","clear","submit","stage","lnext","lprev","lsplit","repeat","pay","pclose","pdebt","pacct","dacct","q","psave","dtoggle","dcount"];
+  const STAFF_OK=["chg","tab","filter","section","add","swap","mod","oc","custom","more","less","mode","to","clear","submit","stage","lnext","lprev","lsplit","repeat","pay","pclose","pdebt","pacct","dacct","dchurch","oacc","orej","q","psave","dtoggle","dcount"];
   if(!isOwner()&&!STAFF_OK.includes(a))return;
   if(!isOwner()&&a==="tab"&&!STAFF_TABS.includes(v))return;
   const NEWK=["mgdel","model","adelacct","asettle"];
-  const confirmKey=NEWK.includes(a)?AK(a,v,el.dataset.j??el.dataset.k??""):a==="mdel"?"m"+v:a==="vdel"?"v"+v+":"+el.dataset.j:a==="purge"||a==="adel"?a+v:a+(o?o.id:"");
-  if(["del","cancel","mdel","vdel","gave","gavecard","unswap","purge","adel","waive",...NEWK].includes(a)&&armed!==confirmKey){armed=confirmKey;render();return}
+  const confirmKey=a==="rdel"?"rdel"+el.dataset.id:NEWK.includes(a)?AK(a,v,el.dataset.j??el.dataset.k??""):a==="mdel"?"m"+v:a==="vdel"?"v"+v+":"+el.dataset.j:a==="purge"||a==="adel"?a+v:a+(o?o.id:"");
+  if(["del","cancel","mdel","vdel","gave","gavecard","unswap","purge","adel","waive","rdel",...NEWK].includes(a)&&armed!==confirmKey){armed=confirmKey;render();return}
   armed=null;
   if(a==="chg")(payId?pay:draft).chg=v;
   else if(a==="tab"){tab=v;payId=null;scrollTo(0,0)}
@@ -564,9 +663,30 @@ document.addEventListener("click",e=>{
   else if(a==="swap")swap(+v,+el.dataset.j);
   else if(a==="mod")toggleMod(+v,el.dataset.g,el.dataset.o);
   else if(a==="oc"){const x=draft.items[v];x.oc=Math.max(0,Math.min(x.q,int(x.oc)+Number(el.dataset.d)));if(x.oc>0&&!draft.rate)draft.rate=sw().rate}
-  else if(a==="ic"){const x=draft.items[v];x.ic=Math.max(0,Math.min(x.q,int(x.ic)+Number(el.dataset.d)))}
+  else if(a==="ic"){const x=draft.items[v];x.ic=Math.max(0,Math.min(x.q,int(x.ic)+Number(el.dataset.d)));if(x.ic>0&&!draft.irate)draft.irate=sw().iceRate}
+  else if(a==="wipe"){armed="wipe2";render();return}
+  else if(a==="wipe2"){const paths=orders().map(o=>"orders/"+o.id);paths.forEach(p=>{delete docs[p];dirty[p]=(dirty[p]||0)+1});keep();payId=null;alertIn("Удалено заказов: "+paths.length);render();paths.forEach(p=>push(p));return}
+  else if(a==="ctog")return setMenu({closed:{...closed(),on:!closed().on}});
+  else if(a==="sadd"){const date=$("sd").value,from=$("sf").value,to=$("st").value;if(!date||!from||!to){alertIn("Выбери дату и время");return}return setMenu({schedule:[...(menuDoc().schedule||[]),{id:Date.now().toString(36),date,from,to,note:""}]})}
+  else if(a==="sdel")return setMenu({schedule:(menuDoc().schedule||[]).filter(x=>x.id!==v)})
+  else if(a==="oacc"){
+    const od=ext.online.find(x=>x.id===el.dataset.id);if(!od||od.status!=="new")return;
+    const t=today(),id=Date.now().toString(36)+Math.random().toString(36).slice(2,6),num=Math.max(0,...orders().filter(o=>o.day===t).map(o=>o.n))+1;
+    const its=od.items.map(x=>({...x,s:0})),cu=cupUnits({items:its}),iu=iceUnits({items:its});
+    const ord={id,n:num,day:t,created:Date.now(),name:od.name,uid:od.uid,church:od.church||"",age:od.age||null,online:od.id,note:od.note||"",to:"here",own:cu>0,rate:cu?sw().rate:0,cups:cu,irate:iu?sw().iceRate:0,ds:[],dl:JSON.parse(JSON.stringify(sw().deals)),owe:0,swaps:[],items:its,stage:0,debt:false,cancelled:false,pays:[],acct:null};
+    save("orders/"+id,ord);setOnline(od,{status:"accepted",n:num,orderId:id,total:total(ord)});
+    tab="orders";filter="active";payId=id;pay={given:"",chg:"cash",cash:"",card:"",debt:false,name:od.name,acct:null};
+  }
+  else if(a==="orej"){const od=ext.online.find(x=>x.id===el.dataset.id);if(od)setOnline(od,{status:"rejected"})}
+  else if(a==="rrep"){const k=el.dataset.k,id=el.dataset.id,list=ext[k],p=list.find(x=>x.id===id),txt=($("rr_"+id)||{}).value||"";if(p&&db){const np={...p,reply:txt.trim()?{text:txt.trim(),at:Date.now()}:null};list[list.indexOf(p)]=np;db.doc(k+"/"+id).set(np).catch(()=>alertIn("Не удалось отправить ответ"))}}
+  else if(a==="rdel"){const k=el.dataset.k,id=el.dataset.id;ext[k]=ext[k].filter(x=>x.id!==id);if(db){db.doc(k+"/"+id).delete().catch(()=>{});db.doc((k==="reviews"?"revPriv/":"ideasPriv/")+id).delete().catch(()=>{})}}
+  else if(a==="chadd"){const n=$("chn").value.trim();if(!n)return;const L=menuDoc().churches||[];if(L.some(x=>x.toLowerCase()===n.toLowerCase())){alertIn("Такая церковь уже есть");return}$("chn").value="";return setMenu({churches:[...L,n]})}
+  else if(a==="chdel")return setMenu({churches:(menuDoc().churches||[]).filter((_,i)=>i!=v)});
+  else if(a==="stadd"){const n=$("stm").value.trim().toLowerCase();if(!/.+@.+/.test(n)){alertIn("Напиши почту целиком");return}$("stm").value="";return setMenu({staff:[...new Set([...(menuDoc().staff||[]),n])]})}
+  else if(a==="stdel")return setMenu({staff:(menuDoc().staff||[]).filter((_,i)=>i!=v)});
   else if(a==="waive")return update(o,{waived:true});
   else if(a==="unwaive")return update(o,{waived:false});
+  else if(a==="dchurch")draft.church=draft.church===v?"":v;
   else if(a==="dacct")draft.acct=draft.acct===v?null:v;
   else if(a==="pacct")pay.acct=pay.acct===v?null:v;
   else if(a==="aadd"){const n=$("acn").value.trim();if(!n)return;if(accts().some(x=>x.n.toLowerCase()===n.toLowerCase())){alertIn("Такой счёт уже есть");return}$("acn").value="";return setMenu({accts:[...accts(),{id:Date.now().toString(36),n}]})}
@@ -589,6 +709,8 @@ document.addEventListener("click",e=>{
   else if(a==="moup"||a==="modown"){const G=mods(),g=G[+v],j=+el.dataset.j,k=a==="moup"?j-1:j+1;if(k<0||k>=g.opts.length)return;[g.opts[j],g.opts[k]]=[g.opts[k],g.opts[j]];g.sorted=false;return setMenu({mods:G})}
   else if(a==="model"){const G=mods(),g=G[+v],j=+el.dataset.j;const o=g.opts[j];g.opts.splice(j,1);Object.keys(g.ov).forEach(k=>{if(k.endsWith("|"+o.n))delete g.ov[k]});return setMenu({mods:G})}
   else if(a==="motog"){const G=mods(),o=G[+v].opts[+el.dataset.j];o.off=!o.off;return setMenu({mods:G})}
+  else if(a==="iup"||a==="idown"){const m=menu()[v],names=idxIn(m.cat).map(k=>menu()[k].n),i=names.indexOf(m.n),k=a==="iup"?i-1:i+1;if(k<0||k>=names.length)return;[names[i],names[k]]=[names[k],names[i]];return setMenu({itemOrder:{...(menuDoc().itemOrder||{}),[m.cat]:names}})}
+  else if(a==="ireset"){const io={...(menuDoc().itemOrder||{})};delete io[v];return setMenu({itemOrder:io})}
   else if(a==="catup"||a==="catdown"){const c=cats(),i=+v,k=a==="catup"?i-1:i+1;if(k<0||k>=c.length)return;[c[i],c[k]]=[c[k],c[i]];return setMenu({catOrder:c})}
   else if(a==="custom"){const n=$("xn").value.trim(),p=$("xp").value.trim();if(!n||!/^\d+$/.test(p)){alertIn("Напиши название и цену цифрами");return}addItem(n,int(p));$("xn").value="";$("xp").value=""}
   else if(a==="more")draft.items[v].q++;
@@ -608,7 +730,7 @@ document.addEventListener("click",e=>{
   else if(a==="restore")return update(o,{cancelled:false});
   else if(a==="del")save("orders/"+o.id,null);
   else if(a==="refund"){let extra=refund(o),c=paid(o,"c"),b=paid(o,"b");const fc=Math.min(c,extra);c-=fc;b-=extra-fc;return update(o,{pays:setPaid(o,c,b)})}
-  else if(a==="edit"){draft={...blank(),id:o.id,rate:o.rate||0,acct:o.acct||null,dl:o.dl||[],ds:(o.ds||[]).map(d=>({...d,c:d.c??drinks(o)})),name:o.name,note:o.note||"",to:o.to||"here",items:linesFor(o)};tab="new";scrollTo(0,0)}
+  else if(a==="edit"){draft={...blank(),id:o.id,church:o.church||"",rate:o.rate||0,acct:o.acct||null,dl:o.dl||[],ds:(o.ds||[]).map(d=>({...d,c:d.c??drinks(o)})),name:o.name,note:o.note||"",to:o.to||"here",items:linesFor(o)};tab="new";scrollTo(0,0)}
   else if(a==="repeat"){draft={...blank(),rate:sw().rate,acct:o.acct||null,ds:(o.ds||[]).map(d=>({...d,c:d.c??drinks(o)})),name:o.name,note:o.note||"",to:o.to||"here",items:linesFor(o).map(x=>{const y={...x};delete y.s;return y})};tab="new";scrollTo(0,0)}
   else if(a==="pay"){payId=o.id;pay={given:"",chg:"cash",cash:paid(o,"c")||"",card:paid(o,"b")||"",debt:!!o.debt,name:o.name,acct:o.acct||null}}
   else if(a==="pclose")payId=null;
@@ -652,27 +774,44 @@ document.addEventListener("click",e=>{
 });
 function alertIn(text){problem=text;status();scrollTo(0,0);setTimeout(()=>{if(problem===text){problem="";status()}},4000)}
 document.addEventListener("input",e=>{const f=e.target.dataset.f;if(!f)return;const[o,k]=f.split(".");(o==="pay"?pay:draft)[k]=e.target.value;showChange()});
+function renameItem(i,b){
+  b=b.trim();const a=menu()[i].n;if(!b||a===b)return;
+  if(menu().some((x,k)=>k!==i&&x.n.toLowerCase()===b.toLowerCase())){alertIn("Такая позиция уже есть");render();return}
+  const items=copyMenu();items[i].n=b;
+  const subI=l=>(l||[]).map(x=>x.t==="item"&&x.v===a?{...x,v:b}:x);
+  const g2=mods().map(g=>({...g,items:g.items.map(n=>n===a?b:n),not:g.not.map(n=>n===a?b:n),ov:Object.fromEntries(Object.entries(g.ov).map(([k,v])=>[k.startsWith(a+"|")?b+k.slice(a.length):k,v]))}));
+  const io=menuDoc().itemOrder||{},io2={};Object.keys(io).forEach(c=>{io2[c]=io[c].map(n=>n===a?b:n)});
+  save("menu/main",{...menuDoc(),items,mods:g2,itemOrder:io2,things:sw().things.map(t=>({...t,links:subI(t.links)})),deals:sw().deals.map(d=>({...d,req:subI(d.req)}))});render();
+}
 function renameCat(a,b){
   b=b.trim();if(!b||a===b)return;
   if(cats().some(c=>c!==a&&c.toLowerCase()===b.toLowerCase())){alertIn("Такой раздел уже есть");render();return}
   const sub=l=>(l||[]).map(x=>x.t==="cat"&&x.v===a?{...x,v:b}:x),items=copyMenu().map(m=>m.cat===a?{...m,cat:b}:m);
   orders().filter(o=>(o.dl||[]).some(d=>(d.req||[]).some(r=>r.t==="cat"&&r.v===a))).forEach(o=>save("orders/"+o.id,{...o,dl:o.dl.map(d=>({...d,req:sub(d.req)}))}));
-  save("menu/main",{...menuDoc(),items,catOrder:cats().map(c=>c===a?b:c),things:sw().things.map(t=>({...t,links:sub(t.links)})),deals:sw().deals.map(d=>({...d,req:sub(d.req)})),mods:mods().map(g=>({...g,cats:g.cats.map(c=>c===a?b:c)}))});
+  const io0=menuDoc().itemOrder||{},io1={};Object.keys(io0).forEach(c=>{io1[c===a?b:c]=io0[c]});
+  save("menu/main",{...menuDoc(),items,itemOrder:io1,catOrder:cats().map(c=>c===a?b:c),things:sw().things.map(t=>({...t,links:sub(t.links)})),deals:sw().deals.map(d=>({...d,req:sub(d.req)})),mods:mods().map(g=>({...g,cats:g.cats.map(c=>c===a?b:c)}))});
   if(section===a)section=b;render();
 }
 document.addEventListener("change",e=>{
   const d=e.target.dataset,val=e.target.value;
   if(!isOwner())return;
+  if(d.cl!==undefined){save("menu/main",{...menuDoc(),closed:{...closed(),[d.cl]:val.trim()}});return}
+  if(d.sch!==undefined){const[id,f]=d.sch.split(":");save("menu/main",{...menuDoc(),schedule:(menuDoc().schedule||[]).map(x=>x.id===id?{...x,[f]:val}:x)});render();return}
   if(d.cname!==undefined){renameCat(d.cname,val);return}
+  if(d.iname!==undefined){renameItem(+d.iname,val);return}
+  if(d.idesc!==undefined){const items=copyMenu();items[+d.idesc].desc=val.trim();save("menu/main",{...menuDoc(),items});return}
+  if(d.chrn!==undefined){const n=val.trim(),L=[...(menuDoc().churches||[])];if(!n){render();return}L[+d.chrn]=n;setMenu({churches:L});return}
   if(d.mname!==undefined){const n=val.trim(),G=mods();if(!n||G.some((g,i)=>i!=d.mname&&g.n.toLowerCase()===n.toLowerCase())){alertIn("Название пустое или уже есть");render();return}G[+d.mname].n=n;setMenu({mods:G});return}
   if(d.moname!==undefined){const[gi,j]=d.moname.split(":").map(Number),G=mods(),g=G[gi],n=val.trim(),old=g.opts[j].n;if(!n||g.opts.some((o,k)=>k!==j&&o.n.toLowerCase()===n.toLowerCase())){alertIn("Название пустое или уже есть");render();return}
     Object.keys(g.ov).forEach(k=>{if(k.endsWith("|"+old)){g.ov[k.slice(0,-old.length)+n]=g.ov[k];delete g.ov[k]}});g.opts[j].n=n;if(g.sorted!==false)g.opts.sort((x,y)=>x.n.localeCompare(y.n,"ru"));setMenu({mods:G});return}
+  if(d.moub!==undefined){const[gi,j]=d.moub.split(":").map(Number),G=mods();if(val)G[gi].opts[j].ub=val;else delete G[gi].opts[j].ub;setMenu({mods:G});return}
   if(d.moprice!==undefined){const[gi,j]=d.moprice.split(":").map(Number),G=mods();G[gi].opts[j].p=int(val);save("menu/main",{...menuDoc(),mods:G});return}
   if(d.ovi!==undefined){const G=mods(),g=G[+d.ovi],k=d.ovn+"|"+d.ovo;if(val.trim()==="")delete g.ov[k];else g.ov[k]=int(val);save("menu/main",{...menuDoc(),mods:G});return}
   if(d.tname!==undefined){const n=val.trim(),T=sw().things.map(t=>({...t}));if(!n){render();return}T[+d.tname].n=n;setMenu({things:T});return}
   if(d.vname!==undefined){const[i,j]=d.vname.split(":").map(Number),items=copyMenu(),n=val.trim();if(!n){render();return}items[i].v[j].n=n;saveMenu(items);return}
   if(d.aname!==undefined){const n=val.trim();if(!n){render();return}setMenu({accts:accts().map(a=>a.id===d.aname?{...a,n}:a)});return}
-  if(e.target.id==="cr"){setMenu({cupRate:int(e.target.value)});return}const i=d.price;if(i===undefined)return;const items=copyMenu(),[m,j]=i.split(":");(j===undefined?items[m]:items[m].v[j]).p=int(e.target.value);save("menu/main",{...menuDoc(),items})});
+  if(e.target.id==="cr"){setMenu({cupRate:int(e.target.value)});return}
+  if(e.target.id==="ir"){setMenu({iceRate:int(e.target.value)});return}const i=d.price;if(i===undefined)return;const items=copyMenu(),[m,j]=i.split(":");(j===undefined?items[m]:items[m].v[j]).p=int(e.target.value);save("menu/main",{...menuDoc(),items})});
 /* theme is stored with the orders, so it follows her to other devices */
 function theme(){
   let old;try{old=localStorage.getItem("kassa-theme")}catch(e){}

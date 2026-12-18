@@ -1,192 +1,449 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Меню кофейни</title>
-<meta name="description" content="Меню кофейни. Закончившиеся позиции отмечены.">
+<title>Кофейня</title>
+<meta name="description" content="Меню кофейни, заказ с телефона, отзывы и идеи.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Unbounded:wght@600&display=swap">
 <style>
 body{margin:0}[hidden]{display:none!important}
-:root{--bg:#fff5fa;--card:#fff;--fg:#2b1b3d;--mut:#6f5f80;--line:#f0d3e4;--acc:#c4175c;--warn:#855200;--warnbg:#ffedb8;--bad:#b3202e;--badbg:#ffdfe1;--soft:#ffe3f0;--glow:#ffe9b8;--onacc:#fff}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1a1230;--card:#261c42;--fg:#f6efff;--mut:#b8a9d4;--line:#43346a;--acc:#ff7eb3;--warn:#ffd474;--warnbg:#45340f;--bad:#ff9da5;--badbg:#4d1b2c;--soft:#3d2358;--glow:#3b2a55;--onacc:#2a0a1c;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#1a1230;--card:#261c42;--fg:#f6efff;--mut:#b8a9d4;--line:#43346a;--acc:#ff7eb3;--warn:#ffd474;--warnbg:#45340f;--bad:#ff9da5;--badbg:#4d1b2c;--soft:#3d2358;--glow:#3b2a55;--onacc:#2a0a1c;color-scheme:dark}
+:root{--bg:#fff5fa;--card:#fff;--fg:#2b1b3d;--mut:#6f5f80;--line:#f0d3e4;--acc:#c4175c;--warn:#855200;--warnbg:#ffedb8;--bad:#b3202e;--badbg:#ffdfe1;--ok:#0b6b45;--okbg:#d4f5e6;--soft:#ffe3f0;--glow:#ffe9b8;--onacc:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1a1230;--card:#261c42;--fg:#f6efff;--mut:#b8a9d4;--line:#43346a;--acc:#ff7eb3;--warn:#ffd474;--warnbg:#45340f;--bad:#ff9da5;--badbg:#4d1b2c;--ok:#7be0b0;--okbg:#14382b;--soft:#3d2358;--glow:#3b2a55;--onacc:#2a0a1c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1a1230;--card:#261c42;--fg:#f6efff;--mut:#b8a9d4;--line:#43346a;--acc:#ff7eb3;--warn:#ffd474;--warnbg:#45340f;--bad:#ff9da5;--badbg:#4d1b2c;--ok:#7be0b0;--okbg:#14382b;--soft:#3d2358;--glow:#3b2a55;--onacc:#2a0a1c;color-scheme:dark}
 *{box-sizing:border-box}
 body{min-height:100vh;background:radial-gradient(circle at 90% 0,var(--glow),transparent 340px),radial-gradient(circle at 0 30%,var(--soft),transparent 320px),var(--bg);color:var(--fg);font:16px/1.4 "Golos Text",system-ui,sans-serif}
-main{max-width:640px;margin:0 auto;padding-block:14px 24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:680px;margin:0 auto;padding-block:14px 110px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 h1{font:600 22px/1.2 Unbounded,system-ui,sans-serif;color:var(--acc);margin:4px 0 14px}
 h2{font-size:15px;margin:22px 0 8px;color:var(--mut);letter-spacing:.04em;text-transform:uppercase}
-button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 14px;min-height:44px;cursor:pointer}
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 14px;min-height:44px;cursor:pointer}
 button.sel{background:var(--soft);border-color:var(--acc);font-weight:600}
-button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.main{background:var(--acc);border-color:var(--acc);color:var(--onacc);font-weight:600}
+button.small{min-height:36px;padding:6px 12px;font-size:14px}
+button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input,select,textarea{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;min-height:44px;width:100%;min-width:0}
+textarea{min-height:80px;resize:vertical}
+label{display:block;font-size:14px;color:var(--mut);margin-top:8px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
 .brand{font:600 17px Unbounded,system-ui,sans-serif;color:var(--acc)}
-#theme{border-radius:99px;font-size:14px;min-height:40px;padding:6px 14px}
-.garland{display:flex;justify-content:space-between;overflow:hidden;border-top:2px solid var(--line);margin-bottom:12px}
+.garland{display:flex;justify-content:space-between;overflow:hidden;border-top:2px solid var(--line);margin-bottom:10px}
 .garland i{width:11px;height:15px;border-radius:50% 50% 50% 50%/40% 40% 60% 60%;background:#ff4f87;box-shadow:0 0 9px currentColor;color:#ff4f87;margin-top:2px}
 .garland i:nth-child(4n+2){background:#ffbe2e;color:#ffbe2e;margin-top:7px}
 .garland i:nth-child(4n+3){background:#27c59a;color:#27c59a}
 .garland i:nth-child(4n){background:#6c8cff;color:#6c8cff;margin-top:7px}
 @media (prefers-reduced-motion:no-preference){.garland i{animation:blink 2.4s ease-in-out infinite}.garland i:nth-child(odd){animation-delay:1.2s}@keyframes blink{50%{opacity:.45}}}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.dish{background:var(--card);border:1px solid var(--line);border-bottom:4px solid var(--acc);border-radius:18px;padding:12px 14px;margin-bottom:10px;box-shadow:0 4px 14px rgb(120 40 100/.08)}
-.head{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
-.name{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.tabs{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);display:flex;gap:6px;overflow-x:auto;padding:6px 0;margin-bottom:8px;scrollbar-width:none}
+.tabs button{flex:none;min-height:38px;padding:6px 12px;font-size:14px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}.chips button{flex:none;min-height:36px;padding:6px 12px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 14px;margin-bottom:10px}
+.dish{border-bottom:4px solid var(--acc);box-shadow:0 4px 14px rgb(120 40 100/.08)}
+.dish.off{border-bottom-color:var(--line);box-shadow:none;background:transparent}.dish.off .name{opacity:.5}
+.head{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.name{font-weight:600;flex:1 1 120px;min-width:0;overflow-wrap:anywhere}
 .price{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
-.var{display:flex;justify-content:space-between;gap:10px;color:var(--mut);font-size:14px;margin-top:4px;padding-top:4px;border-top:1px dashed var(--line)}
-.tag{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:600;background:var(--badbg);color:var(--bad);white-space:nowrap}
-.dish.off{border-bottom-color:var(--line);background:transparent;box-shadow:none}
-.dish.off .name,.dish.off .var{opacity:.5}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:600;background:var(--badbg);color:var(--bad)}
+.tag.ok{background:var(--okbg);color:var(--ok)}.tag.warn{background:var(--warnbg);color:var(--warn)}
 .note{background:var(--warnbg);color:var(--warn);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.note.bad{background:var(--badbg);color:var(--bad)}.note.ok{background:var(--okbg);color:var(--ok)}
 .mut{color:var(--mut);font-size:14px}
-.var.off{opacity:.55}.var.off .tag{opacity:1}
-.cupnote{display:block;margin-top:6px;font-size:13px;font-weight:600;color:var(--warn)}
+.lnk{border:0;background:none;color:var(--acc);padding:4px 0;min-height:32px;font-size:14px;text-decoration:underline}
 .step{display:inline-flex;align-items:center;gap:6px;flex:none}
 .step button{min-width:40px;min-height:40px;padding:0;border-radius:50%;font-size:20px;line-height:1}
 .step button.add{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
-.step b{min-width:1.2em;text-align:center;font-variant-numeric:tabular-nums}
-.head{flex-wrap:wrap}.head .name{flex:1 1 120px}
-.var{align-items:center}
-.var .right{display:inline-flex;align-items:center;gap:10px}
-.bar{position:sticky;bottom:max(8px,env(safe-area-inset-bottom,0px));margin-top:18px;background:var(--card);border:1px solid var(--acc);border-radius:20px;padding:12px 14px;box-shadow:0 8px 24px rgb(120 40 100/.25)}
-.bar .row{margin-bottom:8px}
-.barrow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.total{font:600 20px Unbounded,system-ui,sans-serif;color:var(--acc);font-variant-numeric:tabular-nums}
-.bar button.chip{min-height:36px;padding:6px 12px;font-size:14px}
-.perks{list-style:none;margin:20px 0 0;padding:0;display:grid;gap:8px}
-.perks li{background:var(--soft);border-radius:14px;padding:10px 14px}
-.grp{font-size:13px;font-weight:600;color:var(--mut);margin-top:8px}
-.stp{display:inline-flex;align-items:center;gap:6px}
-.bar .stp button{min-width:32px;min-height:32px;padding:0}
-.chosen{margin:0 0 8px;padding-left:18px;font-size:14px;max-height:30vh;overflow:auto}
-.deal{color:var(--acc);font-weight:600;font-size:14px;margin-top:6px}
-@media (min-width:900px){main{max-width:760px}}
+.step b{min-width:1.4em;text-align:center;font-variant-numeric:tabular-nums}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:6;padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.bar>div{max-width:680px;margin:0 auto;background:var(--card);border:1px solid var(--acc);border-radius:20px;padding:10px 12px;box-shadow:0 8px 24px rgb(120 40 100/.25);display:flex;align-items:center;justify-content:space-between;gap:10px}
+.total{font:600 18px Unbounded,system-ui,sans-serif;color:var(--acc);font-variant-numeric:tabular-nums}
+.ov{position:fixed;inset:0;z-index:20;background:rgb(20 8 40/.55);display:flex;align-items:flex-end;justify-content:center}
+.ov.mid{align-items:center}
+.sheet{background:var(--bg);width:100%;max-width:680px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:16px max(16px,env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.ov.mid .sheet{width:min(92vw,440px);border-radius:22px}
+.cl{border-bottom:1px solid var(--line);padding:8px 0}
+.grp{font-size:13px;font-weight:600;color:var(--mut);margin:6px 0 2px}
+.ava{width:40px;height:40px;border-radius:50%;object-fit:cover;background:var(--soft);display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:var(--acc);flex:none}
+.ava.big{width:84px;height:84px;font-size:30px}
+.stars{color:#f5a623;letter-spacing:2px;font-size:18px}
+.stars button{border:0;background:none;padding:0 2px;min-height:40px;font-size:28px;color:#f5a623}
+.rx button{min-height:32px;padding:2px 10px;font-size:14px}
+.reply{background:var(--soft);border-radius:12px;padding:8px 12px;margin-top:8px;font-size:14px}
+.ph{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.ph img{height:110px;max-width:100%;border-radius:12px;object-fit:cover}
+.lead{display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.lead>span:nth-child(2){flex:1;min-width:0}
+.bars{display:grid;gap:6px}.bars div{display:flex;align-items:center;gap:8px;font-size:14px}.bars i{display:block;height:10px;border-radius:5px;background:var(--acc);min-width:3px}
 </style></head><body>
 <main>
-<header class="top"><span class="brand">✨ Кофейня</span><button id="theme" type="button"></button></header>
+<header class="top"><span class="brand">✨ Кофейня</span><span class="row"><button id="who" class="small" type="button"></button><button id="theme" class="small" type="button"></button></span></header>
 <div class="garland" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-<h1>Меню</h1>
 <p id="msg" class="note" hidden></p>
-<div id="banners"></div>
-<div id="chips" class="row" style="margin-bottom:6px"></div>
-<div id="list"><p class="mut">Загружаю меню…</p></div>
-<ul id="perks" class="perks"></ul>
-<div id="bar" class="bar" hidden></div>
-<p class="mut" style="margin-top:20px">Серым отмечено то, что сейчас закончилось. Выбранное считается только для расчёта суммы, заказывать нужно у кассы.</p>
+<div id="live"></div>
+<nav id="tabs" class="tabs"></nav>
+<div id="view"><p class="mut">Загружаю…</p></div>
 </main>
+<div id="bar" class="bar" hidden></div>
+<div id="ov" class="ov" hidden></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
 const FIREBASE_CONFIG={apiKey:"AIzaSyC94nIlPYoPwkD9EfreZ5_XbjIcykH0pZg",authDomain:"coffee-93cab.firebaseapp.com",projectId:"coffee-93cab",appId:"1:742733931305:web:12220bca6cf1f6f1a58d38"};
-/* shown until you save your own menu in the till */
-const SAMPLE=[["Кофе","Эспрессо",100],["Кофе","Американо",120],["Кофе","Капучино",170],["Кофе","Латте",180,[["с карамелью",190]]],["Кофе","Раф",220],["Кофе","Флэт уайт",200],["Не кофе","Какао",180],["Не кофе","Чай",100],["Сладкое","Круассан",150],["Сладкое","Чизкейк",250]].map(([cat,n,p,v])=>({cat,n,p,v:(v||[]).map(([n,p])=>({n,p}))}));
+const OWNER_EMAIL="kassa@gmail.com";
+const SAMPLE=[["Кофе","Эспрессо",100],["Кофе","Американо",120],["Кофе","Капучино",170],["Кофе","Латте",180],["Кофе","Раф",220],["Кофе","Флэт уайт",200],["Не кофе","Какао",180],["Не кофе","Чай",100],["Сладкое","Круассан",150],["Сладкое","Чизкейк",250]].map(([cat,n,p])=>({cat,n,p,v:[]}));
+const DESC={"Эспрессо":"Маленький крепкий кофе: одна порция с насыщенным вкусом.","Американо":"Эспрессо, разбавленный горячей водой. Мягче и пьётся дольше.","Капучино":"Эспрессо с молоком и плотной молочной пеной.","Латте":"Много тёплого молока и немного эспрессо. Нежный, мягкий вкус.","Раф":"Кофе на сливках с ванильным сахаром. Сладкий и очень нежный.","Флэт уайт":"Двойной эспрессо с небольшим количеством молока. Крепче латте.","Какао":"Горячий шоколадный напиток на молоке, без кофе.","Чай":"Горячий чай, можно с лимоном.","Круассан":"Слоёная французская булочка, хрустящая снаружи.","Чизкейк":"Сливочный десерт на песочной основе."};
+const REACT=["👍","❤️","😂","🔥"];
+const LEVELS=[[25,"👑 VIP клиент"],[10,"💖 Любимый"],[3,"☕ Постоянный"],[0,"🌱 Новичок"]];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const int=v=>Math.max(0,Math.round(Number(v)||0));
 const money=n=>Number(n).toLocaleString("ru-RU")+" сом";
-let items=null,cfg={},section="";
-const sel={},chosen={};
-const kindOf=m=>m.kind||((m.cat||"")==="Сладкое"?"food":"hot");
-const discounts=()=>[...(Number(cfg.cupRate)>0?[{n:"Со своим стаканом",a:Number(cfg.cupRate),per:"drink"}]:[]),...(Array.isArray(cfg.discounts)?cfg.discounts.filter(d=>d&&d.n&&Number(d.a)>0):[])];
+const levelOf=n=>LEVELS.find(l=>n>=l[0])[1];
+let cfg={},items=null,stats=null,reviews=[],ideas=[],reacts=[],mine=[],user=null,prof=null;
+let view="menu",section="",cart=[],openMods={},openDesc={},sheet=false,S={},rating=0,photos=[],prevStatus={},db=null,auth=null,unsubs=[],shownClosed="";
+
+/* ---------- menu helpers ---------- */
+const catOf=m=>m.cat||"Другое";
+const kindOf=m=>m.kind||(catOf(m)==="Сладкое"?"food":"hot");
+const descOf=m=>m.desc??DESC[m.n]??"";
+const things=()=>Array.isArray(cfg.things)?cfg.things:[];
+const mods=()=>(Array.isArray(cfg.mods)?cfg.mods:[]).map(g=>({...g,opts:Array.isArray(g.opts)?g.opts:[],cats:g.cats||[],items:g.items||[],not:g.not||[],ov:g.ov||{}}));
+const modApplies=(g,m)=>!g.not.includes(m.n)&&(g.cats.includes(catOf(m))||g.items.includes(m.n));
+const modsFor=n=>{const m=(items||[]).find(x=>x.n===n);return m?mods().filter(g=>modApplies(g,m)&&g.opts.length):[]};
+const modPrice=(g,o,n)=>{const v=g.ov[n+"|"+o.n];return Number(v==null||v===""?o.p:v)||0};
+const blockedBy=m=>{const t=things().find(t=>t&&t.off&&(t.links||[]).some(l=>(l.t==="cat"&&l.v===catOf(m))||(l.t==="item"&&l.v===m.n)));return t?t.n:""};
+const altFor=m=>{const t=blockedBy(m);if(!t)return[];return mods().filter(g=>modApplies(g,m)).flatMap(g=>g.opts.filter(o=>o.ub===t&&!o.off).map(o=>({g:g.n,o:o.n})))};
+const gone=m=>m.off||(!!blockedBy(m)&&!altFor(m).length);
+const cats=()=>{const all=[...new Set(items.map(catOf))],o=Array.isArray(cfg.catOrder)?cfg.catOrder:[];return[...o.filter(c=>all.includes(c)),...all.filter(c=>!o.includes(c))]};
+const ordIn=c=>{const ord=(cfg.itemOrder||{})[c];return items.filter(m=>catOf(m)===c).sort((a,b)=>{if(ord){const ia=ord.indexOf(a.n),ib=ord.indexOf(b.n);if(ia>=0&&ib>=0)return ia-ib;if(ia>=0)return-1;if(ib>=0)return 1}return Number(a.p)-Number(b.p)||String(a.n).localeCompare(String(b.n),"ru")})};
+const closed=()=>cfg.closed&&cfg.closed.on?cfg.closed:null;
+const cupRate=()=>Number(cfg.cupRate)||0,iceRate=()=>Number(cfg.iceRate)||0;
 const dealsList=()=>(Array.isArray(cfg.deals)?cfg.deals:[]).filter(d=>d&&d.n&&Number(d.a)>0&&Array.isArray(d.req)&&d.req.length);
 const reqText=d=>d.req.map(r=>r.t==="cat"?"любой из «"+r.v+"»":r.v).join(" + ");
-const blockedBy=m=>{const t=(Array.isArray(cfg.things)?cfg.things:[]).find(t=>t&&t.off&&(t.links||[]).some(l=>(l.t==="cat"&&l.v===(m.cat||"Другое"))||(l.t==="item"&&l.v===m.n)));return t?t.n:""};
-function dealApps(d,lines){
-  let pool=[];lines.forEach(l=>{for(let k=0;k<l.q;k++)pool.push(l)});
-  let apps=0;
-  for(;;){
-    const tmp=[...pool];let ok=true;
-    for(const r of d.req){const ix=tmp.findIndex(l=>r.t==="cat"?l.cat===r.v:l.n===r.v);if(ix<0){ok=false;break}tmp.splice(ix,1)}
-    if(!ok)break;pool=tmp;apps++;
-  }
+const isAdmin=()=>!!user&&(String(user.email).toLowerCase()===OWNER_EMAIL||(Array.isArray(cfg.staff)?cfg.staff:[]).map(x=>String(x).toLowerCase()).includes(String(user.email).toLowerCase()));
+
+/* ---------- cart ---------- */
+const isDrink=x=>x.k==="hot"||x.k==="cold";
+const rebuild=x=>{x.t=x.bt+(x.m.length?", "+x.m.map(y=>y.g.toLowerCase()+" "+y.n).join(", "):"");x.p=x.b+x.m.reduce((s,y)=>s+y.p,0)};
+function addToCart(m){
+  const x=cart.find(i=>i.bn===m.n&&i.bt===m.n&&!i.m.length);
+  if(x)x.q++;else cart.push({bn:m.n,bt:m.n,b:Number(m.p),t:m.n,p:Number(m.p),q:1,k:kindOf(m),m:[],oc:0,ic:0});
+}
+function retarget(i,fn){
+  const x=cart[i];let y=x;
+  if(x.q>1){y={...x,m:x.m.map(z=>({...z})),q:1,oc:x.oc>x.q-1?1:0,ic:x.ic>x.q-1?1:0};x.oc=Math.min(x.oc,x.q-1);x.ic=Math.min(x.ic,x.q-1);x.q--;cart.splice(i+1,0,y)}
+  fn(y);rebuild(y);
+  const same=cart.find(z=>z!==y&&z.t===y.t&&z.p===y.p);
+  if(same){same.q+=y.q;same.oc+=y.oc;same.ic+=y.ic;cart.splice(cart.indexOf(y),1)}
+}
+const sum=()=>cart.reduce((s,x)=>s+x.p*x.q,0);
+const drinkN=()=>cart.filter(isDrink).reduce((s,x)=>s+x.q,0);
+const cupN=()=>cart.filter(isDrink).reduce((s,x)=>s+Math.min(x.oc,x.q),0);
+const iceN=()=>cart.filter(x=>x.k==="cold").reduce((s,x)=>s+Math.min(x.ic,x.q),0);
+function dealApps(d){
+  let pool=[];cart.forEach(x=>{for(let k=0;k<x.q;k++)pool.push(x.bn)});
+  const cat=n=>{const m=items.find(z=>z.n===n);return m&&catOf(m)};let apps=0;
+  for(;;){const tmp=[...pool];let ok=true;for(const r of d.req){const ix=tmp.findIndex(n=>r.t==="cat"?cat(n)===r.v:n===r.v);if(ix<0){ok=false;break}tmp.splice(ix,1)}if(!ok)break;pool=tmp;apps++}
   return apps;
 }
-const modsList=()=>(Array.isArray(cfg.mods)?cfg.mods:[]).map(g=>({...g,opts:Array.isArray(g.opts)?g.opts:[],cats:g.cats||[],items:g.items||[],not:g.not||[],ov:g.ov||{}})).filter(g=>g.n&&g.opts.length);
-const modsOf=m=>modsList().filter(g=>!g.not.includes(m.n)&&(g.cats.includes(m.cat||"Другое")||g.items.includes(m.n)));
-const modP=(g,o,name)=>{const v=g.ov[name+"|"+o.n];return Number(v==null||v===""?o.p:v)||0};
-const modKey=(m,g,o)=>"+"+m.n+"|"+g.n+"|"+o.n;
-const orderedCats=()=>{const all=[...new Set((items||[]).map(m=>m.cat||"Другое"))],o=Array.isArray(cfg.catOrder)?cfg.catOrder:[];return[...o.filter(c=>all.includes(c)),...all.filter(c=>!o.includes(c))]};
-const perText=d=>`${d.n}: −${money(d.a)}${d.per==="order"?"":" за напиток"}`;
+const dealLines=()=>dealsList().map(d=>({d,k:dealApps(d)})).filter(x=>x.k>0);
+const discount=()=>Math.min(sum(),cupN()*cupRate()+iceN()*iceRate()+dealLines().reduce((s,x)=>s+Number(x.d.a)*x.k,0));
+const needsAlt=x=>{const m=items.find(z=>z.n===x.bn);if(!m)return[];const a=altFor(m);return a.length&&!x.m.some(y=>a.some(z=>z.g===y.g&&z.o===y.n))?a:[]};
+const cartProblem=()=>{
+  if(!cart.length)return"Корзина пустая";
+  const na=cart.find(x=>needsAlt(x).length);if(na)return"«"+na.bn+"»: обычного нет, выбери "+needsAlt(na).map(a=>a.o).join(" или ");
+  if(cfg.noIce&&cart.some(x=>x.k==="cold"&&x.ic<x.q))return"Льда нет: у холодного напитка отметь «Свой лёд» или убери его";
+  if(cfg.noCups&&cupN()<drinkN())return"Стаканчиков нет: у каждого напитка отметь «Свой стакан» или убери его";
+  return"";
+};
 
-/* what the guest picked, counting only what can be bought right now */
-function picked(){
-  const out=[];
-  (items||[]).forEach(m=>{
-    const kind=kindOf(m),gone=m.off||(cfg.noIce&&kind==="cold")||!!blockedBy(m),drink=kind!=="food",cat=m.cat||"Другое";
-    if(gone)return;
-    if(sel[m.n])out.push({q:sel[m.n],p:Number(m.p),drink,n:m.n,cat,label:m.n,m});
-    modsOf(m).forEach(g=>g.opts.forEach(o=>{const k=modKey(m,g,o);if(sel[k]&&!o.off)out.push({q:sel[k],p:modP(g,o,m.n),drink:false,n:"",cat:"",label:m.n+": "+g.n.toLowerCase()+" "+o.n,extra:true})}));
-    (m.v||[]).forEach(x=>{const k=m.n+", "+(x.g?String(x.g).toLowerCase()+" ":"")+x.n;if(!x.off&&sel[k])out.push({label:m.n+", "+(x.g?String(x.g).toLowerCase()+" ":"")+x.n,m,q:sel[k],p:Number(x.p),drink,n:m.n,cat})});
+/* ---------- small ui helpers ---------- */
+function toast(t,kind){const m=$("msg");m.textContent=t;m.className="note"+(kind?" "+kind:"");m.hidden=false;scrollTo(0,0);clearTimeout(toast.t);toast.t=setTimeout(()=>{m.hidden=true},6000)}
+const ava=(src,name,big)=>src?`<img class="ava ${big?"big":""}" src="${esc(src)}" alt="">`:`<span class="ava ${big?"big":""}">${esc((name||"?").trim().charAt(0).toUpperCase())}</span>`;
+const stars=n=>`<span class="stars" aria-label="${n} из 5">${"★".repeat(Math.round(n))}${"☆".repeat(5-Math.round(n))}</span>`;
+const dt=ts=>new Date(ts).toLocaleString("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+function shrink(file,max,q){
+  return new Promise((ok,no)=>{const r=new FileReader();r.onerror=no;r.onload=()=>{const im=new Image();im.onerror=no;im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);ok(c.toDataURL("image/jpeg",q))};im.src=r.result};r.readAsDataURL(file)});
+}
+const field=(id,label,type,ph)=>`<label>${label}<input id="${id}" data-b="${id}" type="${type||"text"}" value="${esc(S[id]??"")}" ${ph?`placeholder="${esc(ph)}"`:""}></label>`;
+const churchSelect=(id,val)=>`<label>Церковь<select id="${id}" data-b="${id}"><option value="">Не указывать</option>${(cfg.churches||[]).map(c=>`<option ${val===c?"selected":""}>${esc(c)}</option>`).join("")}<option ${val==="Другая"?"selected":""}>Другая</option></select></label>`;
+
+/* ---------- schedule ---------- */
+const sched=()=>[...(Array.isArray(cfg.schedule)?cfg.schedule:[])].sort((a,b)=>(a.date||"").localeCompare(b.date||"")||(a.from||"").localeCompare(b.from||""));
+const todayStr=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+function openState(){
+  const c=closed();if(c)return{kind:"bad",text:"Сейчас не работаем"+(c.until?" до "+c.until:"")+(c.reason?". "+c.reason:"")};
+  const t=sched().filter(x=>x.date===todayStr());if(!t.length)return null;
+  const now=new Date(),hm=String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
+  if(t.some(x=>hm>=x.from&&hm<x.to))return{kind:"ok",text:"Сейчас открыто. Сегодня "+t.map(x=>x.from+"–"+x.to).join(", ")};
+  const nx=t.find(x=>hm<x.from);return{kind:"warn",text:nx?"Сейчас закрыто. Откроемся в "+nx.from:"На сегодня работа закончилась"};
+}
+
+/* ---------- views ---------- */
+const TABS=[["menu","Меню"],["deals","Акции и условия"],["time","График"],["reviews","Отзывы"],["ideas","Идеи"],["stats","Статистика"],["me","Профиль"]];
+function liveBlock(){
+  let h="";const o=openState();
+  if(o)h+=`<p class="note ${o.kind==="bad"?"bad":o.kind==="ok"?"ok":""}">${o.kind==="bad"?"⏸":"🕒"} ${esc(o.text)}</p>`;
+  mine.filter(x=>["new","accepted","ready"].includes(x.status)).sort((a,b)=>b.created-a.created).forEach(x=>{
+    h+=x.status==="new"?`<p class="note">🕓 Заявка <b>${esc(x.code)}</b> отправлена. Подойди к кассе и назови имя или этот код.</p>`
+     :x.status==="accepted"?`<p class="note ok">☕ Заказ <b>№${x.n}</b> принят и готовится.</p>`
+     :`<p class="note ok">✅ Заказ <b>№${x.n}</b> готов. Можно забирать!</p>`;
   });
-  return out;
+  $("live").innerHTML=h;
 }
-const step=(k,gone)=>gone?"":sel[k]?`<span class="step"><button data-k="${esc(k)}" data-d="-1" aria-label="Меньше">−</button><b>${sel[k]}</b><button data-k="${esc(k)}" data-d="1" aria-label="Больше">+</button></span>`:`<span class="step"><button class="add" data-k="${esc(k)}" data-d="1" aria-label="Добавить">+</button></span>`;
-
-function renderBar(){
-  const lines=picked(),count=lines.reduce((s,l)=>s+l.q,0),sum=lines.reduce((s,l)=>s+l.q*l.p,0),dq=lines.filter(l=>l.drink).reduce((s,l)=>s+l.q,0),ds=discounts();
-  const n=i=>Math.max(1,Math.min(Number(chosen[i])||1,Math.max(dq,1)));
-  const off=ds.reduce((s,d,i)=>s+(chosen[i]?(d.per==="order"?d.a:d.a*Math.min(n(i),dq)):0),0);
-  const dl=dealsList().map(d=>({d,k:dealApps(d,lines)})).filter(x=>x.k>0),dlSum=dl.reduce((s,x)=>s+Number(x.d.a)*x.k,0);
-  const disc=Math.min(sum,off+dlSum);
-  $("bar").hidden=!count;
-  if(!count){return}
-  const empty=ds.some((d,i)=>chosen[i]&&d.per!=="order")&&!dq;
-  $("bar").innerHTML=`${ds.length?`<div class="row">${ds.map((d,i)=>`<button class="chip ${chosen[i]?"sel":""}" data-dc="${i}">🏷 ${esc(perText(d))}</button>${chosen[i]&&d.per!=="order"&&dq>0?`<span class="stp"><button data-dn="${i}" data-d="-1" aria-label="Меньше">−</button><b>${n(i)}</b><button data-dn="${i}" data-d="1" aria-label="Больше">+</button></span>`:""}`).join("")}</div>`:""}
-  ${dl.map(x=>`<div class="deal">🎁 Акция «${esc(x.d.n)}»${x.k>1?" ×"+x.k:""}: −${money(Number(x.d.a)*x.k)}</div>`).join("")}
-  ${empty?`<div class="mut" style="margin-bottom:6px">Скидка за напиток считается, когда выбран хотя бы один напиток.</div>`:""}
-  <ul class="chosen">${lines.map(l=>`<li>${l.extra?"+ ":""}${esc(l.label)}${l.q>1?" × "+l.q:""} <span class="mut">${money(l.q*l.p)}</span></li>`).join("")}</ul>
-  ${(()=>{const seen=new Set(),out=[];lines.filter(l=>!l.extra&&l.m).forEach(l=>{if(seen.has(l.m.n))return;seen.add(l.m.n);const gs=modsOf(l.m);if(gs.length)out.push(esc(l.m.n)+": "+gs.map(g=>esc(g.n)+" ("+g.opts.filter(o=>!o.off).map(o=>esc(o.n)+" +"+modP(g,o,l.m.n)).join(", ")+")").join("; "))});return out.length?`<div class="mut" style="margin-bottom:6px">Можно добавить: ${out.join(" · ")}</div>`:""})()}
-  <div class="barrow"><span>Выбрано: ${count}${disc?` · скидка −${money(disc)}`:""}</span><span class="total">${money(sum-disc)}</span><button id="clear" type="button">Очистить</button></div>`;
+function dishCard(m){
+  const g=gone(m),bl=blockedBy(m),alt=altFor(m),cold=kindOf(m)==="cold",drink=kindOf(m)!=="food",inCart=cart.filter(x=>x.bn===m.n).reduce((s,x)=>s+x.q,0),d=descOf(m);
+  const tags=[];
+  if(m.off)tags.push(`<span class="tag">закончилось</span>`);
+  else if(g)tags.push(`<span class="tag">нет: ${esc(bl)}</span>`);
+  else{
+    if(bl)tags.push(`<span class="tag warn">нет: ${esc(bl)}. Есть на: ${esc(alt.map(a=>a.o).join(", "))}</span>`);
+    if(cold&&cfg.noIce)tags.push(`<span class="tag warn">нет льда, только со своим</span>`);
+    if(drink&&cfg.noCups)tags.push(`<span class="tag warn">только в свой стакан</span>`);
+  }
+  if(stats&&stats.hit===m.n)tags.unshift(`<span class="tag ok">🔥 Хит продаж</span>`);
+  return`<div class="card dish ${g?"off":""}"><div class="head"><span class="name">${esc(m.n)}</span><span class="price">${money(m.p)}</span>${g?"":`<span class="step"><button class="add" data-a="add" data-v="${esc(m.n)}" aria-label="Добавить ${esc(m.n)}">+</button></span>`}</div>
+  ${tags.length?`<div class="row" style="margin-top:6px">${tags.join("")}</div>`:""}
+  ${inCart?`<div class="mut">В корзине: ${inCart}</div>`:""}
+  ${d?`<button class="lnk" data-a="desc" data-v="${esc(m.n)}">Что это?</button>${openDesc[m.n]?`<p class="mut" style="margin:0">${esc(d)}</p>`:""}`:""}</div>`;
+}
+const views={
+menu(){
+  const cs=cats(),sec=cs.includes(section)?section:"";
+  const banners=[cfg.noIce?"🧊 Льда нет: холодные напитки только со своим льдом.":"",cfg.noCups?"🥤 Стаканчиков нет: напитки только в свой стакан.":"",(()=>{const o=things().filter(t=>t&&t.off).map(t=>t.n);return o.length?"🚫 Сейчас нет: "+o.join(", "):""})()].filter(Boolean);
+  return`<h1>Меню</h1>${banners.map(b=>`<p class="note">${esc(b)}</p>`).join("")}
+  <div class="chips">${["",...cs].map(c=>`<button data-a="sec" data-v="${esc(c)}" class="${sec===c?"sel":""}">${esc(c||"Всё")}</button>`).join("")}</div>
+  ${cs.filter(c=>!sec||c===sec).map(c=>`<h2>${esc(c)}</h2>`+ordIn(c).map(dishCard).join("")).join("")||`<p class="mut">Меню пока пустое.</p>`}
+  <p class="mut">Нажми «+», потом в корзине выбери добавки. Заказ уходит на кассу, оплата там.</p>`;
+},
+deals(){
+  const ds=[];
+  if(cupRate())ds.push(`🥤 Со своим стаканом: −${money(cupRate())} за напиток`);
+  if(iceRate())ds.push(`🧊 Со своим льдом в стакане: −${money(iceRate())} за холодный напиток`);
+  (Array.isArray(cfg.discounts)?cfg.discounts:[]).filter(d=>d&&d.n&&Number(d.a)>0).forEach(d=>ds.push(`🏷 ${d.n}: −${money(d.a)}${d.per==="order"?" на заказ":" за напиток"}`));
+  return`<h1>Акции и условия</h1>
+  <h2>Скидки</h2>${ds.map(t=>`<div class="card">${esc(t)}</div>`).join("")||`<p class="mut">Пока нет.</p>`}
+  <h2>Акции</h2>${dealsList().map(d=>`<div class="card"><b>🎁 ${esc(d.n)}</b><br><span class="mut">${esc(reqText(d))}: скидка ${money(d.a)}</span></div>`).join("")||`<p class="mut">Сейчас акций нет.</p>`}
+  ${(cfg.notes||[]).length?`<h2>Ещё</h2>${cfg.notes.map(t=>`<div class="card">${esc(t)}</div>`).join("")}`:""}`;
+},
+time(){
+  const L=sched(),t=todayStr(),o=openState();
+  return`<h1>График</h1>${o?`<p class="note ${o.kind==="bad"?"bad":o.kind==="ok"?"ok":""}">${esc(o.text)}</p>`:""}
+  ${L.map(x=>{const [y,m,d]=(x.date||"").split("-").map(Number),dd=new Date(y,m-1,d);return`<div class="card" ${x.date===t?'style="border-color:var(--acc)"':""}><div class="head"><b>${esc(dd.toLocaleDateString("ru-RU",{weekday:"long",day:"numeric",month:"long"}))}${x.date===t?" · сегодня":""}</b><span class="price">${esc(x.from)}–${esc(x.to)}</span></div>${x.note?`<div class="mut">${esc(x.note)}</div>`:""}</div>`}).join("")||`<p class="mut">График пока не заполнен.</p>`}`;
+},
+reviews(){return postsView("reviews")},
+ideas(){return postsView("ideas")},
+stats(){
+  const avg=reviews.length?reviews.reduce((s,r)=>s+r.stars,0)/reviews.length:0;
+  if(!stats)return`<h1>Статистика</h1><p class="mut">Пока нет данных. Она появится после первых заказов.</p>`;
+  const bar=(l,v,max,extra)=>`<div><span style="min-width:96px">${esc(l)}</span><i style="width:${Math.max(3,Math.round(v/Math.max(1,max)*60))}%"></i><span>${extra||v}</span></div>`;
+  const mx=a=>Math.max(1,...a.map(x=>x.cnt));
+  return`<h1>Статистика</h1>
+  <div class="card"><div class="head"><b>Рейтинг кофейни</b><span>${reviews.length?stars(avg)+" "+avg.toFixed(1)+" · "+reviews.length:"отзывов нет"}</span></div>${stats.hit?`<div style="margin-top:6px">🔥 Хит продаж: <b>${esc(stats.hit)}</b> (${stats.hitQty})</div>`:""}</div>
+  <h2>Кто больше всех потратил</h2><div class="card">${(stats.top||[]).map((u,i)=>`<div class="lead"><b>${i+1}</b><span>${esc(u.n)}<br><span class="mut">${levelOf(u.cnt)} · заказов ${u.cnt}</span></span><b>${money(u.sum)}</b></div>`).join("")||`<span class="mut">Пока никого.</span>`}</div>
+  <h2>Из каких церквей покупают</h2><div class="card bars">${(stats.churches||[]).map(c=>bar(c.n,c.cnt,mx(stats.churches),c.cnt+" зак. · "+money(c.sum))).join("")||`<span class="mut">Нет данных.</span>`}</div>
+  <h2>В какое время чаще заказывают</h2><div class="card bars">${(stats.parts||[]).map(p=>bar(p.n,p.cnt,mx(stats.parts),p.cnt+(p.top?" · чаще: "+esc(p.top):""))).join("")||`<span class="mut">Нет данных.</span>`}</div>
+  <h2>По возрасту</h2><div class="card bars">${(stats.ages||[]).map(a=>bar(a.n,a.cnt,mx(stats.ages),a.cnt+" зак. · "+money(a.sum))).join("")||`<span class="mut">Нет данных.</span>`}</div>`;
+},
+me(){return user?profileView():authView()}
+};
+function authView(){
+  const reg=S.mode==="reg";
+  return`<h1>${reg?"Регистрация":"Вход"}</h1><div class="card">
+  ${field("em","Почта","email")}${field("pw","Пароль","password")}
+  ${reg?`${field("nm","Как тебя зовут")}${field("ag","Возраст","number")}${churchSelect("ch",S.ch||"")}
+  <label>Аватарка (по желанию)<input id="avf" type="file" accept="image/*"></label>${S.avatar?`<div style="margin-top:6px">${ava(S.avatar,S.nm,true)}</div>`:""}`:""}
+  <p class="mut">${reg?"Аккаунт сохранится на этом устройстве. С ним можно заказывать с телефона и писать отзывы.":"Войди, чтобы заказывать и писать отзывы."}</p>
+  <div class="row"><button class="main" data-a="${reg?"register":"login"}">${reg?"Зарегистрироваться":"Войти"}</button><button data-a="mode" data-v="${reg?"in":"reg"}">${reg?"У меня уже есть аккаунт":"Создать аккаунт"}</button></div></div>`;
+}
+function profileView(){
+  if(isAdmin())return`<h1>Профиль</h1><div class="card">Ты вошла как кассир или админ (${esc(user.email)}). Заказывать с этого аккаунта нельзя.<br><br><button data-a="logout">Выйти</button></div>`;
+  if(!prof)return`<h1>Профиль</h1><div class="card"><p>Заполни профиль, чтобы заказывать.</p>${field("nm","Как тебя зовут")}${field("ag","Возраст","number")}${churchSelect("ch",S.ch||"")}<p><button class="main" data-a="saveprof">Сохранить</button> <button data-a="logout">Выйти</button></p></div>`;
+  const cnt=mine.filter(x=>["accepted","ready","done"].includes(x.status)).length;
+  const fav=items?items.map(m=>m.n):[];
+  return`<h1>Профиль</h1><div class="card"><div class="row">${ava(S.avatar??prof.avatar,prof.name,true)}<div><b style="font-size:18px">${esc(prof.name)}</b><br><span class="tag ok">${levelOf(cnt)}</span><br><span class="mut">Заказов: ${cnt}</span></div></div>
+  <label>Сменить аватарку<input id="avf" type="file" accept="image/*"></label>
+  ${field("nm","Имя")}${field("ag","Возраст","number")}${churchSelect("ch",S.ch??prof.church??"")}
+  <label>Любимое блюдо<select id="fv" data-b="fv"><option value="">Не выбрано</option>${fav.map(n=>`<option ${(S.fv??prof.fav)===n?"selected":""}>${esc(n)}</option>`).join("")}</select></label>
+  <p class="row"><button class="main" data-a="saveprof">Сохранить</button><button data-a="logout">Выйти</button></p></div>
+  <h2>История заказов</h2>${mine.filter(x=>x.status!=="new"&&x.status!=="rejected").sort((a,b)=>b.created-a.created).map(x=>`<div class="card"><div class="head"><b>${x.n?"№"+x.n:"Заявка "+esc(x.code)}</b><span class="mut">${dt(x.created)}</span></div><div>${x.items.map(i=>esc(i.t)+" × "+i.q).join("<br>")}</div><div class="head" style="margin-top:6px"><span class="tag ${x.status==="cancelled"?"":"ok"}">${{accepted:"готовится",ready:"готов",done:"выдан",cancelled:"отменён"}[x.status]||x.status}</span><b>${money(x.total||0)}</b></div></div>`).join("")||`<p class="mut">Пока пусто.</p>`}`;
+}
+function postsView(kind){
+  const rev=kind==="reviews",list=rev?reviews:ideas,avg=reviews.length?reviews.reduce((s,r)=>s+r.stars,0)/reviews.length:0;
+  const can=user&&prof&&!isAdmin();
+  return`<h1>${rev?"Отзывы":"Идеи для кофейни"}</h1>
+  ${rev?`<div class="card"><div class="head"><b>Общий рейтинг</b><span>${reviews.length?stars(avg)+" <b>"+avg.toFixed(1)+"</b> · "+reviews.length:"пока без оценок"}</span></div></div>`:`<p class="mut">Что улучшить, что добавить? Пиши, мы читаем.</p>`}
+  <div class="card">${can?`${rev?`<div class="stars">${[1,2,3,4,5].map(n=>`<button type="button" data-a="star" data-v="${n}" aria-label="${n}">${n<=rating?"★":"☆"}</button>`).join("")}</div>`:""}
+  <textarea id="pt" data-b="pt" placeholder="${rev?"Твой отзыв":"Твоя идея"}">${esc(S.pt||"")}</textarea>
+  ${rev?`<label>К чему отзыв<select id="pi" data-b="pi"><option value="">Без привязки</option>${(items||[]).map(m=>`<option ${S.pi===m.n?"selected":""}>${esc(m.n)}</option>`).join("")}</select></label><label>Фото (до 2)<input id="phf" type="file" accept="image/*" multiple></label><div class="ph">${photos.map(p=>`<img src="${p}" alt="">`).join("")}</div>
+  <p class="mut" style="margin:4px 0">Видео прикрепить нельзя: сайт хранит только небольшие фото.</p>`:""}
+  <label style="display:flex;gap:8px;align-items:center;color:var(--fg)"><input type="checkbox" id="an" data-bc="an" ${S.an?"checked":""} style="width:auto;min-height:0"> Оставить анонимно (имя на сайте скрыто)</label>
+  <p><button class="main" data-a="${rev?"postrev":"postidea"}">Отправить</button></p>`
+  :`<p style="margin:0">${user?"Заполни профиль в разделе «Профиль».":"Чтобы писать, <button class='lnk' data-a='goto' data-v='me'>войди или зарегистрируйся</button>."}</p>`}</div>
+  ${list.map(p=>postCard(p,rev)).join("")||`<p class="mut">Пока ничего нет. Будь первым!</p>`}`;
+}
+function postCard(p,rev){
+  const rx=reacts.filter(r=>r.rid===p.id),mineRx=user&&rx.find(r=>r.uid===user.uid);
+  return`<div class="card"><div class="row">${p.anon?`<span class="ava">?</span>`:ava(p.avatar,p.name)}<div style="flex:1;min-width:0"><b>${p.anon?"Аноним":esc(p.name||"Гость")}</b><br><span class="mut">${dt(p.created)}${p.item?" · "+esc(p.item):""}</span></div>${rev?stars(p.stars):""}</div>
+  <p style="margin:8px 0 0;overflow-wrap:anywhere">${esc(p.text)}</p>
+  ${(p.media||[]).length?`<div class="ph">${p.media.map(m=>`<img src="${esc(m)}" alt="Фото">`).join("")}</div>`:""}
+  <div class="row rx" style="margin-top:8px">${REACT.map(e=>{const n=rx.filter(r=>r.e===e).length;return`<button class="${mineRx&&mineRx.e===e?"sel":""}" data-a="react" data-v="${p.id}" data-e="${e}">${e}${n?" "+n:""}</button>`}).join("")}</div>
+  ${p.reply?`<div class="reply"><b>Кофейня:</b> ${esc(p.reply.text)}</div>`:""}</div>`;
 }
 
+/* ---------- render ---------- */
 function render(){
   if(!items)return;
-  const cats=orderedCats();
-  $("chips").innerHTML=["",...cats].map(c=>`<button data-c="${esc(c)}" class="${section===c?"sel":""}">${esc(c||"Всё")}</button>`).join("");
-  const out0=(Array.isArray(cfg.things)?cfg.things:[]).filter(t=>t&&t.off).map(t=>t.n);const out=out0;
-  const banners=[cfg.noIce?"🧊 Холодных напитков сейчас нет: закончился лёд.":"",cfg.noCups?"🥤 Стаканчики закончились. Напитки только в свой стакан или кружку.":"",out.length?"🚫 Сейчас нет: "+out.join(", "):""].filter(Boolean);
-  $("banners").innerHTML=banners.map(t=>`<p class="note">${esc(t)}</p>`).join("");
-  const perks=[...discounts().map(d=>"🏷 "+perText(d)),...dealsList().map(d=>`🎁 ${d.n}: ${reqText(d)} — скидка ${money(d.a)}`),...(Array.isArray(cfg.notes)?cfg.notes:[])];
-  $("perks").innerHTML=perks.map(t=>`<li>${esc(t)}</li>`).join("");
-  $("list").innerHTML=cats.filter(c=>!section||c===section).map(c=>`<h2>${esc(c)}</h2>`+items.filter(m=>(m.cat||"Другое")===c).sort((a,b)=>Number(a.p)-Number(b.p)||String(a.n).localeCompare(String(b.n),"ru")).map(m=>{
-    const kind=kindOf(m),noIce=cfg.noIce&&kind==="cold",bl=blockedBy(m),gone=m.off||noIce||!!bl;
-    return`
-    <div class="dish ${gone?"off":""}">
-      <div class="head"><span class="name">${esc(m.n)}</span>${gone?`<span class="tag">${m.off?"закончилось":noIce?"нет льда":"нет: "+esc(bl)}</span>`:`<span class="price">${money(m.p)}</span>${step(m.n,false)}`}</div>
-      ${cfg.noCups&&kind!=="food"&&!gone?`<span class="cupnote">только со своим стаканом</span>`:""}
-      ${(()=>{const vs=m.v||[],gs=[...new Set(vs.map(x=>x.g||""))];return gs.map(g=>(g?`<div class="grp">${esc(g)}</div>`:"")+vs.filter(x=>(x.g||"")===g).map(x=>{const k=m.n+", "+(x.g?String(x.g).toLowerCase()+" ":"")+x.n;return`<div class="var ${x.off?"off":""}"><span>${esc(x.n)}</span>${x.off?`<span class="tag">нет</span>`:`<span class="right"><span>${money(x.p)}</span>${gone?"":step(k,false)}</span>`}</div>`}).join("")).join("")})()}
-      ${gone?"":modsOf(m).map(g=>`<div class="grp">${esc(g.n)} <span class="mut">(добавка к цене)</span></div>`+g.opts.map(o=>`<div class="var ${o.off?"off":""}"><span>${esc(o.n)}</span>${o.off?`<span class="tag">нет</span>`:`<span class="right"><span>+${money(modP(g,o,m.n))}</span>${step(modKey(m,g,o),false)}</span>`}</div>`).join("")).join("")}
-    </div>`}).join("")).join("")||`<p class="mut">Меню пока пустое.</p>`;
-  renderBar();
+  $("tabs").innerHTML=TABS.map(([k,l])=>`<button data-a="goto" data-v="${k}" class="${view===k?"sel":""}">${l}</button>`).join("");
+  liveBlock();
+  const y=scrollY,ae=document.activeElement,aid=ae&&ae.dataset&&ae.dataset.b?ae.id:"";
+  $("view").innerHTML=views[view]();
+  if(aid&&$(aid)){$(aid).focus()}
+  scrollTo(0,y);
+  $("who").textContent=user?(prof?prof.name:"Профиль"):"Войти";
+  bar();
+  if(sheet)renderSheet();
+  popups();
 }
-$("list").addEventListener("click",e=>{
-  const b=e.target.closest("[data-k]");if(!b)return;
-  const k=b.dataset.k,q=(sel[k]||0)+Number(b.dataset.d);
-  if(q>0)sel[k]=Math.min(q,99);else delete sel[k];
-  render();
-});
-$("bar").addEventListener("click",e=>{
-  const c=e.target.closest("[data-dc]");
-  const st=e.target.closest("[data-dn]");
-  if(st){const dq=picked().filter(l=>l.drink).reduce((s,l)=>s+l.q,0),i=st.dataset.dn;chosen[i]=Math.max(1,Math.min(Math.max(dq,1),(Number(chosen[i])||1)+Number(st.dataset.d)));renderBar();return}
-  if(c){chosen[c.dataset.dc]=chosen[c.dataset.dc]?0:1;renderBar();return}
-  if(e.target.closest("#clear")){for(const k in sel)delete sel[k];for(const k in chosen)delete chosen[k];render()}
-});
-$("chips").addEventListener("click",e=>{const b=e.target.closest("[data-c]");if(b){section=b.dataset.c;render()}});
+function bar(){
+  const n=cart.reduce((s,x)=>s+x.q,0);
+  $("bar").hidden=!n||sheet;
+  if(!n)return;
+  $("bar").innerHTML=`<div><span><b>${n}</b> в корзине<br><span class="total">${money(sum()-discount())}</span></span><button class="main" data-a="sheet">Открыть корзину</button></div>`;
+}
+function renderSheet(){
+  const o=$("ov"),sc=o.querySelector(".sheet")?.scrollTop||0;o.hidden=false;o.className="ov";
+  const prob=cartProblem(),c=closed();
+  o.innerHTML=`<div class="sheet" role="dialog" aria-label="Корзина"><div class="head"><h1 style="margin:0">Корзина</h1><button class="small" data-a="close">Закрыть</button></div>
+  ${cart.map((x,i)=>{
+    const g=modsFor(x.bn),m=items.find(z=>z.n===x.bn),legacy=m&&(m.v||[]).length,key=openMods[x.bn];
+    return`<div class="cl"><div class="head"><span class="name">${esc(x.t)}</span><b>${money(x.p*x.q)}</b></div>
+    <div class="row" style="margin-top:4px"><span class="step"><button data-a="cq" data-v="${i}" data-d="-1" aria-label="Меньше">−</button><b>${x.q}</b><button data-a="cq" data-v="${i}" data-d="1" aria-label="Больше">+</button></span>${(g.length||legacy)?`<button class="small" data-a="cmods" data-v="${esc(x.bn)}">${key?"▾":"▸"} Добавки</button>`:""}${needsAlt(x).length?`<span class="tag">выбери: ${esc(needsAlt(x).map(a=>a.o).join(" / "))}</span>`:""}</div>
+    ${key?`${legacy?`<div class="row" style="margin-top:6px">${[{t:m.n,p:m.p,l:"обычный"},...m.v.filter(v=>!v.off).map(v=>({t:m.n+", "+(v.g?String(v.g).toLowerCase()+" ":"")+v.n,p:v.p,l:v.n}))].map((c2,j)=>`<button class="small ${c2.t===x.bt?"sel":""}" data-a="cvar" data-v="${i}" data-j="${j}">${esc(c2.l)}${c2.p!==m.p?" · "+c2.p:""}</button>`).join("")}</div>`:""}
+    ${g.map(gr=>`<div class="grp">${esc(gr.n)}</div><div class="row">${gr.opts.map(op=>{const on=x.m.some(y=>y.g===gr.n&&y.n===op.n);return`<button class="small ${on?"sel":""}" data-a="cmod" data-v="${i}" data-g="${esc(gr.n)}" data-o="${esc(op.n)}" ${op.off&&!on?"disabled":""}>${esc(op.n)}${op.off?" · нет":" +"+modPrice(gr,op,x.bn)}</button>`}).join("")}</div>`).join("")}`:""}
+    ${isDrink(x)&&(cupRate()||cfg.noCups)?`<div class="row" style="margin-top:6px"><span class="mut">🥤 Свой стакан${cupRate()?" (−"+cupRate()+")":""}:</span><span class="step"><button data-a="co" data-v="${i}" data-f="oc" data-d="-1">−</button><b>${Math.min(x.oc,x.q)} из ${x.q}</b><button data-a="co" data-v="${i}" data-f="oc" data-d="1">+</button></span></div>`:""}
+    ${x.k==="cold"?`<div class="row" style="margin-top:6px"><span class="mut">🧊 Свой лёд${iceRate()?" (−"+iceRate()+")":""}:</span><span class="step"><button data-a="co" data-v="${i}" data-f="ic" data-d="-1">−</button><b>${Math.min(x.ic,x.q)} из ${x.q}</b><button data-a="co" data-v="${i}" data-f="ic" data-d="1">+</button></span></div>`:""}</div>`}).join("")}
+  ${dealLines().map(x=>`<p class="mut">🎁 Акция «${esc(x.d.n)}»${x.k>1?" ×"+x.k:""}: −${money(Number(x.d.a)*x.k)}</p>`).join("")}
+  ${discount()?`<p class="mut">Скидка: −${money(discount())}</p>`:""}
+  <label>Комментарий<input id="note" data-b="note" value="${esc(S.note||"")}" placeholder="Без сахара, погорячее…"></label>
+  <div class="head" style="margin:12px 0"><b>Итого</b><span class="total">${money(sum()-discount())}</span></div>
+  ${c?`<p class="note bad">Сейчас не работаем: заказ отправить нельзя.</p>`:""}${prob&&cart.length?`<p class="note">${esc(prob)}</p>`:""}
+  <div class="row"><button class="main" data-a="order" ${prob||c?"disabled":""}>${user&&prof&&!isAdmin()?"Отправить заказ на кассу":"Войти и заказать"}</button><button data-a="clear">Очистить</button></div>
+  <p class="mut">Оплата на кассе. Цена может чуть поменяться, если кассир применит другие скидки.</p></div>`;
+  const ns=o.querySelector(".sheet");if(ns)ns.scrollTop=sc;
+}
+function popups(){
+  if(sheet)return;
+  const o=$("ov"),c=closed(),key=c?(c.until||"")+"|"+(c.reason||""):"",rd=S.popup;
+  if(rd){o.hidden=false;o.className="ov mid";o.innerHTML=`<div class="sheet"><h1>${esc(rd.t)}</h1><p>${esc(rd.m)}</p><button class="main" data-a="close">Понятно</button></div>`;return}
+  if(c&&shownClosed!==key){o.hidden=false;o.className="ov mid";o.innerHTML=`<div class="sheet"><h1>⏸ Мы отошли</h1><p>Сейчас кофейня не работает${c.until?" до <b>"+esc(c.until)+"</b>":""}.${c.reason?"<br>"+esc(c.reason):""}</p><button class="main" data-a="closeClosed">Понятно</button></div>`;return}
+  o.hidden=true;
+}
 
-/* theme: follows the phone unless a guest taps the button */
+/* ---------- actions ---------- */
+async function guard(fn){try{await fn()}catch(e){toast(errText(e),"bad")}}
+const errText=e=>({"auth/invalid-credential":"Неверная почта или пароль","auth/wrong-password":"Неверная почта или пароль","auth/user-not-found":"Неверная почта или пароль","auth/email-already-in-use":"Эта почта уже зарегистрирована. Нажми «У меня уже есть аккаунт»","auth/weak-password":"Пароль короткий: нужно минимум 6 символов","auth/invalid-email":"Проверь почту","auth/too-many-requests":"Слишком много попыток, подожди","permission-denied":"Нет доступа. Попробуй войти заново","auth/network-request-failed":"Нет связи"}[e&&e.code]||"Не получилось: "+(e&&e.message||e));
+document.addEventListener("click",e=>{
+  const el=e.target.closest("[data-a]");if(!el)return;
+  const a=el.dataset.a,v=el.dataset.v;
+  if(a==="goto"){view=v;scrollTo(0,0);render()}
+  else if(a==="sec"){section=v;render()}
+  else if(a==="desc"){openDesc[v]=!openDesc[v];render()}
+  else if(a==="add"){const m=items.find(x=>x.n===v);if(m&&!gone(m))addToCart(m);render()}
+  else if(a==="sheet"){sheet=true;render()}
+  else if(a==="close"){sheet=false;S.popup=null;$("ov").hidden=true;render()}
+  else if(a==="closeClosed"){const c=closed();shownClosed=c?(c.until||"")+"|"+(c.reason||""):"";$("ov").hidden=true}
+  else if(a==="clear"){cart=[];sheet=false;render()}
+  else if(a==="cq"){const x=cart[v];x.q+=Number(el.dataset.d);if(x.q<1)cart.splice(v,1);else{x.oc=Math.min(x.oc,x.q);x.ic=Math.min(x.ic,x.q)}if(!cart.length)sheet=false;render()}
+  else if(a==="cmods"){openMods[v]=!openMods[v];render()}
+  else if(a==="cmod"){const g=el.dataset.g,on=el.dataset.o;retarget(+v,y=>{const had=y.m.some(z=>z.g===g&&z.n===on);y.m=y.m.filter(z=>z.g!==g);if(!had){const G=mods().find(q=>q.n===g),O=G&&G.opts.find(q=>q.n===on);if(O)y.m.push({g,n:on,p:modPrice(G,O,y.bn)})}const ord=mods().map(q=>q.n);y.m.sort((p,q)=>ord.indexOf(p.g)-ord.indexOf(q.g))});render()}
+  else if(a==="cvar"){const x=cart[v],m=items.find(z=>z.n===x.bn),cs=[{t:m.n,p:m.p},...m.v.filter(q=>!q.off).map(q=>({t:m.n+", "+(q.g?String(q.g).toLowerCase()+" ":"")+q.n,p:q.p}))],c=cs[+el.dataset.j];if(c)retarget(+v,y=>{y.bt=c.t;y.b=Number(c.p)});render()}
+  else if(a==="co"){const x=cart[v],f=el.dataset.f;x[f]=Math.max(0,Math.min(x.q,x[f]+Number(el.dataset.d)));render()}
+  else if(a==="star"){rating=+v;render()}
+  else if(a==="mode"){S.mode=v;render()}
+  else if(a==="react")guard(()=>react(v,el.dataset.e));
+  else if(a==="login")guard(async()=>{await auth.signInWithEmailAndPassword((S.em||"").trim(),S.pw||"");S.pw=""});
+  else if(a==="register")guard(register);
+  else if(a==="logout")guard(async()=>{await auth.signOut();S={};view="menu"});
+  else if(a==="saveprof")guard(saveProf);
+  else if(a==="order")guard(sendOrder);
+  else if(a==="postrev"||a==="postidea")guard(()=>post(a==="postrev"?"reviews":"ideas"));
+});
+document.addEventListener("input",e=>{const k=e.target.dataset.b;if(k)S[k]=e.target.value});
+document.addEventListener("change",async e=>{
+  const t=e.target,k=t.dataset.b;if(k)S[k]=t.value;
+  if(t.dataset.bc)S[t.dataset.bc]=t.checked;
+  if(t.id==="avf"&&t.files[0]){S.avatar=await shrink(t.files[0],128,.7);render()}
+  if(t.id==="phf"){for(const f of [...t.files].slice(0,2-photos.length)){photos.push(await shrink(f,800,.6))}render()}
+});
+$("who").addEventListener("click",()=>{view="me";scrollTo(0,0);render()});
+
+async function register(){
+  const em=(S.em||"").trim(),nm=(S.nm||"").trim();
+  if(!nm){toast("Напиши имя","bad");return}
+  const cr=await auth.createUserWithEmailAndPassword(em,S.pw||"");
+  const p={name:nm,age:int(S.ag)||null,church:S.ch||"",avatar:S.avatar||"",fav:"",created:Date.now()};
+  await db.doc("users/"+cr.user.uid).set(p);
+  prof=p;S={};render();
+}
+async function saveProf(){
+  const nm=(S.nm??prof?.name??"").trim();if(!nm){toast("Напиши имя","bad");return}
+  const p={...(prof||{}),name:nm,age:int(S.ag??prof?.age)||null,church:S.ch??prof?.church??"",avatar:S.avatar??prof?.avatar??"",fav:S.fv??prof?.fav??"",created:prof?.created||Date.now()};
+  await db.doc("users/"+user.uid).set(p);prof=p;delete S.avatar;delete S.nm;delete S.ag;delete S.ch;delete S.fv;toast("Сохранено","ok");render();
+}
+async function sendOrder(){
+  if(!user||!prof||isAdmin()){sheet=false;view="me";render();return}
+  if(closed()){toast("Сейчас не работаем","bad");return}
+  const prob=cartProblem();if(prob){toast(prob,"bad");return}
+  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6),code=String(100+Math.floor(Math.random()*900));
+  const doc={id,uid:user.uid,name:prof.name,age:prof.age||null,church:prof.church||"",items:cart.map(x=>({t:x.t,p:x.p,q:x.q,k:x.k,bt:x.bt,b:x.b,bn:x.bn,m:x.m,oc:x.oc,ic:x.ic})),total:sum()-discount(),note:(S.note||"").trim(),created:Date.now(),status:"new",code};
+  await db.doc("online/"+id).set(doc);
+  cart=[];S.note="";sheet=false;$("ov").hidden=true;view="menu";toast("Заявка отправлена. Подойди к кассе и назови имя или код "+code,"ok");render();
+}
+async function post(kind){
+  if(!user||!prof)return;
+  const text=(S.pt||"").trim();if(!text){toast("Напиши текст","bad");return}
+  const rev=kind==="reviews";if(rev&&!rating){toast("Поставь оценку звёздами","bad");return}
+  const anon=!!S.an,id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const pub={id,text,created:Date.now(),anon,name:anon?"":prof.name,avatar:anon?"":(prof.avatar||""),reply:null,...(rev?{stars:rating,item:S.pi||"",media:photos}:{})};
+  const b=db.batch();
+  b.set(db.doc(kind+"/"+id),pub);
+  b.set(db.doc((rev?"revPriv/":"ideasPriv/")+id),{id,uid:user.uid,name:prof.name,anon,church:prof.church||""});
+  await b.commit();
+  S.pt="";S.pi="";S.an=false;rating=0;photos=[];toast("Спасибо! Отправлено","ok");render();
+}
+async function react(rid,e){
+  if(!user||!prof){toast("Войди, чтобы ставить реакции","bad");return}
+  const ref=db.doc("reactions/"+rid+"_"+user.uid),m1=reacts.find(r=>r.rid===rid&&r.uid===user.uid);
+  if(m1&&m1.e===e)await ref.delete();else await ref.set({rid,uid:user.uid,e});
+}
+
+/* ---------- theme ---------- */
 let theme="";try{theme=localStorage.getItem("menu-theme")||""}catch(e){}
 const dark=()=>theme?theme==="dark":matchMedia("(prefers-color-scheme:dark)").matches;
-function paint(){if(theme)document.documentElement.dataset.theme=theme;$("theme").textContent=dark()?"☀️ Светлая":"🌙 Тёмная"}
+function paint(){if(theme)document.documentElement.dataset.theme=theme;$("theme").textContent=dark()?"☀️":"🌙"}
 $("theme").addEventListener("click",()=>{theme=dark()?"light":"dark";try{localStorage.setItem("menu-theme",theme)}catch(e){}paint()});
 paint();
 
-/* live menu: reading is open to everyone, writing only from the till */
-if(typeof firebase==="undefined"){$("msg").textContent="Не загрузилось меню. Проверь интернет и обнови страницу.";$("msg").hidden=false}
+/* ---------- data ---------- */
+if(typeof firebase==="undefined"){toast("Не загрузилось. Проверь интернет и обнови страницу.","bad")}
 else{
   firebase.initializeApp(FIREBASE_CONFIG);
-  const timer=setTimeout(()=>{if(!items){$("msg").textContent="Не получается загрузить меню. Проверь интернет.";$("msg").hidden=false}},8000);
-  firebase.firestore().doc("menu/main").onSnapshot(s=>{
-    clearTimeout(timer);$("msg").hidden=true;
-    cfg=s.exists?s.data():{};items=Array.isArray(cfg.items)?cfg.items:SAMPLE;
+  db=firebase.firestore();auth=firebase.auth();
+  const bad=()=>toast("Не получается загрузить данные. Проверь интернет.","bad");
+  db.doc("menu/main").onSnapshot(s=>{cfg=s.exists?s.data():{};items=Array.isArray(cfg.items)?cfg.items:SAMPLE;render()},bad);
+  db.doc("stats/main").onSnapshot(s=>{stats=s.exists?s.data():null;render()},()=>{});
+  db.collection("reviews").orderBy("created","desc").limit(200).onSnapshot(s=>{reviews=s.docs.map(d=>d.data());render()},()=>{});
+  db.collection("ideas").orderBy("created","desc").limit(200).onSnapshot(s=>{ideas=s.docs.map(d=>d.data());render()},()=>{});
+  db.collection("reactions").limit(3000).onSnapshot(s=>{reacts=s.docs.map(d=>d.data());if(view==="reviews"||view==="ideas")render()},()=>{});
+  auth.onAuthStateChanged(u=>{
+    user=u||null;prof=null;mine=[];unsubs.forEach(f=>f());unsubs=[];
+    if(u){
+      unsubs.push(db.doc("users/"+u.uid).onSnapshot(s=>{prof=s.exists?s.data():null;render()},()=>{}));
+      unsubs.push(db.collection("online").where("uid","==",u.uid).onSnapshot(s=>{
+        mine=s.docs.map(d=>d.data());
+        mine.forEach(x=>{if(prevStatus[x.id]&&prevStatus[x.id]!==x.status&&x.status==="ready"){S.popup={t:"Заказ №"+x.n+" готов!",m:"Можно подходить и забирать."};try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}prevStatus[x.id]=x.status});
+        render();
+      },()=>{}));
+    }
     render();
-  },()=>{clearTimeout(timer);$("msg").textContent="Не получается загрузить меню. Проверь интернет.";$("msg").hidden=false});
+  });
 }
 </script>
 </body></html>
