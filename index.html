@@ -71,12 +71,18 @@ h1{color:var(--acc)}
 .stp button{min-width:36px;min-height:36px;padding:0}
 .linkbox{background:var(--soft);border-radius:12px;padding:10px;margin:6px 0}
 .cart,.pane{min-width:0}
-nav{grid-template-columns:repeat(5,1fr)}
+.modg{border-top:1px solid var(--line);padding:8px 0}
+input.h2in{font:600 15px/1.2 inherit;border:1px dashed transparent;background:transparent;color:var(--mut);padding:6px 8px;min-width:0}
+input.h2in:focus{border-color:var(--line);background:var(--card)}
+.hrow{display:flex;gap:6px;align-items:center;margin:18px 0 8px}.hrow input{flex:1}
+.hrow button{min-width:40px;padding:6px}
+.line input{min-width:0}
+nav{grid-template-columns:repeat(var(--nc,5),1fr)}
 nav button{font-size:13px}
 #app[data-tab="menu"],#app[data-tab="total"]{max-width:760px}
 @media (min-width:900px){
  main{max-width:1280px;padding-top:84px;padding-bottom:40px}
- nav{top:0;bottom:auto;border-top:0;border-bottom:1px solid var(--line);grid-template-columns:repeat(5,150px);justify-content:center;padding-top:calc(8px + env(safe-area-inset-top,0px))}
+ nav{top:0;bottom:auto;border-top:0;border-bottom:1px solid var(--line);grid-template-columns:repeat(var(--nc,5),150px);justify-content:center;padding-top:calc(8px + env(safe-area-inset-top,0px))}
  .split{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(340px,1fr);gap:28px;align-items:start}
  .cart{position:sticky;top:84px;max-height:calc(100vh - 100px);overflow-y:auto}
  .split .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
@@ -126,6 +132,7 @@ const busy={};
 function save(path,data){if(data===null)delete docs[path];else docs[path]=data;dirty[path]=(dirty[path]||0)+1;keep();push(path)}
 async function push(path){
   if(!db||busy[path]||!dirty[path])return;
+  if(!isOwner()&&!path.startsWith("orders/")){delete dirty[path];keep();return}
   busy[path]=true;const v=dirty[path];
   try{
     if(docs[path])await db.doc(path).set(JSON.parse(JSON.stringify(docs[path])));else await db.doc(path).delete();
@@ -169,7 +176,23 @@ const hasLink=(t,ty,v)=>(t.links||[]).some(l=>l.t===ty&&l.v===v);
 const blockedBy=m=>{const t=sw().things.find(t=>t.off&&(t.links||[]).some(l=>(l.t==="cat"&&l.v===m.cat)||(l.t==="item"&&l.v===m.n)));return t?t.n:""};
 const unavailable=m=>m.off||(m.kind==="cold"&&sw().ice)||!!blockedBy(m);
 const KINDS={hot:"🔥 Горячий",cold:"🧊 Холодный",food:"🍰 Еда"};
-const cats=()=>[...new Set(menu().map(m=>m.cat))];
+const cats=()=>{const all=[...new Set(menu().map(m=>m.cat))],o=menuDoc().catOrder||[];return[...o.filter(c=>all.includes(c)),...all.filter(c=>!o.includes(c))]};
+/* inside a section: cheapest first by the base price (add-ons are not counted) */
+const idxIn=c=>menu().map((m,i)=>({m,i})).filter(x=>x.m.cat===c).sort((a,b)=>a.m.p-b.m.p||a.m.n.localeCompare(b.m.n,"ru")).map(x=>x.i);
+const eachIn=(c,fn)=>idxIn(c).map(i=>fn(menu()[i],i));
+/* add-on groups: one list of options, attached to sections or drinks, price is a surcharge */
+const mods=()=>(menuDoc().mods||[]).map(g=>({...g,opts:g.opts||[],cats:g.cats||[],items:g.items||[],not:g.not||[],ov:g.ov||{}}));
+const modApplies=(g,m)=>!g.not.includes(m.n)&&(g.cats.includes(m.cat)||g.items.includes(m.n));
+const modPrice=(g,o,name)=>{const v=g.ov[name+"|"+o.n];return v==null||v===""?int(o.p):int(v)};
+const modsFor=name=>{const m=menu().find(x=>x.n===name);return m?mods().filter(g=>modApplies(g,m)&&g.opts.length):[]};
+const modText=x=>(x.m||[]).map(y=>y.g.toLowerCase()+" "+y.n).join(", ");
+function rebuild(x){x.m=x.m||[];x.t=x.bt+(x.m.length?", "+modText(x):"");x.p=x.b+x.m.reduce((s,y)=>s+y.p,0);return x}
+const norm=x=>x.bt!=null?{...x,m:(x.m||[]).map(y=>({...y}))}:{...x,bt:x.t,b:x.p,bn:String(x.t).split(", ")[0],m:[]};
+const accts=()=>menuDoc().accts||[];
+const acctOf=o=>o.acct?accts().find(a=>a.id===o.acct):null;
+const who=o=>acctOf(o)?acctOf(o).n:o.name;
+let me=null,forceOut=false;const OWNER_EMAIL="kassa@gmail.com";
+const isOwner=()=>!!me&&String(me.email||"").toLowerCase()===OWNER_EMAIL;
 const copyMenu=()=>JSON.parse(JSON.stringify(menu()));
 const orders=()=>Object.keys(docs).filter(p=>p.startsWith("orders/")).map(p=>docs[p]).sort((a,b)=>b.created-a.created);
 const itemsSum=o=>o.items.reduce((s,i)=>s+i.p*i.q,0);
@@ -191,17 +214,19 @@ function dealApps(d,o){
 }
 const dlOf=o=>o.dl??(o.isDraft?sw().deals:[]);
 const dealLines=o=>dlOf(o).map(d=>({d,k:dealApps(d,o)})).filter(x=>x.k>0);
+const isDrink=i=>i.k==="hot"||i.k==="cold";
+const cupUnits=o=>o.items.some(i=>i.oc!=null)?o.items.filter(isDrink).reduce((s,i)=>s+Math.min(int(i.oc),i.q),0):(o.own?unitsOf(o.cups,drinks(o)):0);
 const discount=o=>{
   const dr=drinks(o);
-  const own=o.own?int(o.rate)*unitsOf(o.cups,dr):0;
+  const own=int(o.isDraft?(int(o.rate)||sw().rate):o.rate)*cupUnits(o);
   const ds=(o.ds||[]).reduce((s,d)=>s+(d.per==="order"?int(d.a):int(d.a)*unitsOf(d.c,dr)),0);
   const dl=dealLines(o).reduce((s,x)=>s+int(x.d.a)*x.k,0);
   return Math.min(itemsSum(o),own+ds+dl);
 };
-const discNames=o=>{const n=[...(o.own?["свой стакан"+(o.cups>1?" ×"+o.cups:"")]:[]),...(o.ds||[]).map(d=>d.n+(d.per!=="order"&&d.c>1?" ×"+d.c:"")),...dealLines(o).map(x=>"акция "+x.d.n+(x.k>1?" ×"+x.k:""))];return n.length?" ("+n.join(", ")+")":""};
+const discNames=o=>{const cu=cupUnits(o);const n=[...(cu?["свой стакан"+(cu>1?" ×"+cu:"")]:[]),...(o.ds||[]).map(d=>d.n+(d.per!=="order"&&d.c>1?" ×"+d.c:"")),...dealLines(o).map(x=>"акция "+x.d.n+(x.k>1?" ×"+x.k:""))];return n.length?" ("+n.join(", ")+")":""};
 const total=o=>itemsSum(o)-discount(o);
 const paid=(o,k)=>(o.pays||[]).reduce((s,x)=>s+(k?x[k]:x.c+x.b),0);
-const due=o=>o.cancelled?0:total(o)-paid(o);
+const due=o=>o.cancelled||o.waived?0:total(o)-paid(o);
 const refund=o=>paid(o)-(o.cancelled?0:total(o));
 const update=(o,patch)=>{save("orders/"+o.id,{...o,...patch});render()};
 function setPaid(o,cash,card){
@@ -210,10 +235,11 @@ function setPaid(o,cash,card){
 }
 
 /* state */
-let tab="new",filter="active",draft=blank(),payId=null,pay=null,armed=null,msg="",section="",varFor=null,newCat="",dper="drink",linkFor=null,dealPick=[];
-function blank(){return{isDraft:true,own:false,rate:0,cups:1,ds:[],id:null,name:"",items:[],mode:"later",cash:"",card:"",note:"",to:"here",given:"",chg:"cash"}}
+let tab="new",filter="active",draft=blank(),payId=null,pay=null,armed=null,msg="",section="",varFor=null,newCat="",dper="drink",linkFor=null,dealPick=[],modOpen=null,modOv=null,acctOpen=null;
+function blank(){return{isDraft:true,own:false,rate:0,cups:1,acct:null,ds:[],id:null,name:"",items:[],mode:"later",cash:"",card:"",note:"",to:"here",given:"",chg:"cash"}}
 
 function tag(o){
+  if(o.waived)return`<span class="tag">Списано (не долг)</span>`;
   if(refund(o)>0)return`<span class="tag bad">Вернуть ${money(refund(o))}</span>`;
   if(o.cancelled)return`<span class="tag bad">Отменён</span>`;
   if(due(o)<=0){const c=paid(o,"c"),b=paid(o,"b");return`<span class="tag ok">Оплачено: ${c&&b?`нал ${c} + безнал ${b}`:c?"нал":b?"безнал":"0"}</span>`}
@@ -248,7 +274,7 @@ function payForm(o){
   <div class="row"><button data-a="q" data-v="cash">Всё налом</button><button data-a="q" data-v="card">Всё безналом</button><button data-a="q" data-v="half">Пополам</button><button data-a="q" data-v="none">Ничего</button></div>
   <div class="grid" style="margin-top:8px"><label>Всего налом<input id="pc" inputmode="numeric" data-f="pay.cash" value="${esc(pay.cash)}"></label><label>Всего безналом<input id="pb" inputmode="numeric" data-f="pay.card" value="${esc(pay.card)}"></label></div>
   <label style="margin-top:8px">Дали наличными (посчитаю сдачу)<input id="pg" inputmode="numeric" data-f="pay.given" value="${esc(pay.given)}"></label><div class="num" id="chp">${changeText(pay.given,payNeed(o))}</div>${changeChips(pay.chg,changeDue(pay.given,payNeed(o)))}
-  <div class="row" style="margin-top:8px"><button data-a="pdebt" class="${pay.debt?"sel":""}">${pay.debt?"✓ ":""}Остаток в долг</button><input class="grow" id="pn" placeholder="Имя" data-f="pay.name" value="${esc(pay.name)}"></div>
+  <div class="row" style="margin-top:8px"><button data-a="pdebt" class="${pay.debt?"sel":""}">${pay.debt?"✓ ":""}Остаток в долг</button><input class="grow" id="pn" placeholder="Имя" data-f="pay.name" value="${esc(pay.name)}"></div>${pay.debt&&accts().length?`<div class="row" style="margin-top:6px"><span class="mut">Или на счёт:</span>${accts().map(a=>`<button class="small ${pay.acct===a.id?"sel":""}" data-a="pacct" data-v="${a.id}">🏢 ${esc(a.n)}</button>`).join("")}</div>`:""}
   <p class="tag bad" ${msg?"":"hidden"}>${esc(msg)}</p>
   <div class="row" style="margin-top:8px"><button class="main grow" data-a="psave" data-id="${o.id}">Сохранить оплату</button><button data-a="pclose">Закрыть</button></div></div>`;
 }
@@ -256,39 +282,60 @@ function payForm(o){
 function card(o){
   const d=o.day===today()?"":` · ${o.day.slice(8)}.${o.day.slice(5,7)}`;
   return`<article class="card">
-  <div class="row"><span class="num">№${o.n}</span><span class="grow">${esc(o.name)} <span class="mut">${new Date(o.created).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}${d}</span></span><span class="sum">${money(total(o))}</span></div>
+  <div class="row"><span class="num">№${o.n}</span><span class="grow">${acctOf(o)?"🏢 ":""}${esc(who(o))} <span class="mut">${new Date(o.created).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}${d}</span></span><span class="sum">${money(total(o))}</span></div>
   <div style="margin:6px 0">${o.items.map((i,k)=>{const s=i.s??o.stage,ctl=units(o)>1&&!o.cancelled;return`<div class="ln"><span>${esc(i.t)} × ${i.q}</span>${ctl?`<span class="lctl"><button class="small" data-a="lprev" data-id="${o.id}" data-i="${k}" aria-label="Назад">‹</button><span class="tag ${s===3?"ok":""}">${STAGES[s]}</span><button class="small" data-a="lnext" data-id="${o.id}" data-i="${k}" aria-label="Дальше">›</button>${i.q>1?`<button class="small" data-a="lsplit" data-id="${o.id}" data-i="${k}" aria-label="Разделить">÷</button>`:""}</span>`:""}</div>`}).join("")}</div>
+  ${unpaidServed(o)?`<div class="note" style="margin-bottom:6px">⚠️ Отдали, но не оплачено. Прими оплату, запиши в долг${isOwner()?" или нажми «Не долг»":""}.</div>`:""}
   ${o.note?`<div class="note" style="margin-bottom:6px">💬 ${esc(o.note)}</div>`:""}
   ${o.to==="away"?`<span class="tag">🥡 С собой</span>`:""} ${discount(o)?`<span class="tag">🏷 Скидка −${money(discount(o))}${esc(discNames(o))}</span>`:""} ${waiting(o)} ${tag(o)} ${o.owe?`<span class="tag bad">Я должна сдачу ${money(o.owe)}</span>`:""} ${swapped(o)?`<span class="tag">Сдачу ${money(swapped(o))} перевела</span>`:""}
   ${o.cancelled?"":`<div class="stages">${STAGES.map((s,i)=>`<button data-a="stage" data-id="${o.id}" data-v="${i}" class="${o.stage===i?"sel":""}">${s}</button>`).join("")}</div>`}
   ${payId===o.id?payForm(o):`<div class="row" style="margin-top:8px">
-   ${o.cancelled?`<button data-a="restore" data-id="${o.id}">Вернуть заказ</button>`:`<button class="main" data-a="pay" data-id="${o.id}">Оплата</button><button data-a="edit" data-id="${o.id}">Изменить</button>`}
+   ${o.cancelled?(isOwner()?`<button data-a="restore" data-id="${o.id}">Вернуть заказ</button>`:""):`<button class="main" data-a="pay" data-id="${o.id}">Оплата</button>${isOwner()?`<button data-a="edit" data-id="${o.id}">Изменить</button>`:""}`}
+   ${isOwner()&&unpaidServed(o)?`<button data-a="waive" data-id="${o.id}">${armed==="waive"+o.id?"Точно не долг?":"Не долг (списать)"}</button>`:""}${isOwner()&&o.waived?`<button data-a="unwaive" data-id="${o.id}">Вернуть в неоплаченные</button>`:""}
    <button data-a="repeat" data-id="${o.id}">Повторить</button>
-   ${o.owe?`<button data-a="gave" data-id="${o.id}">${armed==="gave"+o.id?"Точно налом?":"Отдала сдачу налом"}</button><button data-a="gavecard" data-id="${o.id}">${armed==="gavecard"+o.id?"Точно переводом?":"Отдала сдачу переводом"}</button>`:""}
-   ${swapped(o)?`<button data-a="unswap" data-id="${o.id}">${armed==="unswap"+o.id?"Точно убрать?":"Убрать перевод сдачи"}</button>`:""}
-   ${refund(o)>0?`<button data-a="refund" data-id="${o.id}">Деньги вернула</button>`:""}
-   ${o.cancelled?(paid(o)||o.owe?"":`<button class="danger" data-a="del" data-id="${o.id}">${armed==="del"+o.id?"Точно удалить?":"Удалить"}</button>`):`<button class="danger" data-a="cancel" data-id="${o.id}">${armed==="cancel"+o.id?"Точно отменить?":"Отменить"}</button>`}
+   ${o.owe&&isOwner()?`<button data-a="gave" data-id="${o.id}">${armed==="gave"+o.id?"Точно налом?":"Отдала сдачу налом"}</button><button data-a="gavecard" data-id="${o.id}">${armed==="gavecard"+o.id?"Точно переводом?":"Отдала сдачу переводом"}</button>`:""}
+   ${swapped(o)&&isOwner()?`<button data-a="unswap" data-id="${o.id}">${armed==="unswap"+o.id?"Точно убрать?":"Убрать перевод сдачи"}</button>`:""}
+   ${refund(o)>0&&isOwner()?`<button data-a="refund" data-id="${o.id}">Деньги вернула</button>`:""}
+   ${!isOwner()?"":o.cancelled?(paid(o)||o.owe?"":`<button class="danger" data-a="del" data-id="${o.id}">${armed==="del"+o.id?"Точно удалить?":"Удалить"}</button>`):`<button class="danger" data-a="cancel" data-id="${o.id}">${armed==="cancel"+o.id?"Точно отменить?":"Отменить"}</button>`}
   </div>`}
   </article>`;
 }
 
-/* variants are chosen on the order line, after the drink is picked */
+/* variants (old way, full price) and add-on groups (new way, +price) are chosen on the order line */
 const choices=m=>[{t:m.n,p:m.p,l:"обычный",g:""},...m.v.map(x=>({t:m.n+", "+(x.g?x.g.toLowerCase()+" ":"")+x.n,p:x.p,l:x.n,g:x.g||"",off:x.off}))];
 function options(x,i){
-  const m=menu().find(m=>m.v.length&&choices(m).some(c=>c.t===x.t));
-  if(!m)return"";
-  const cs=choices(m),gs=[...new Set(cs.map(c=>c.g))];
-  return`<div class="pick">${gs.map(g=>`${g?`<div class="grp">${esc(g)}</div>`:""}<div class="row">${cs.map((c,j)=>c.g!==g?"":`<button class="small ${c.t===x.t?"sel":""}" data-a="swap" data-v="${i}" data-j="${j}" ${c.off?"disabled":""}>${esc(c.l)}${c.off?" · нет":c.p!==m.p?` · ${c.p}`:""}</button>`).join("")}</div>`).join("")}</div>`;
+  let h="";
+  const m=menu().find(m=>m.n===x.bn);
+  if(m&&m.v.length){
+    const cs=choices(m),gs=[...new Set(cs.map(c=>c.g))];
+    h+=gs.map(g=>`${g?`<div class="grp">${esc(g)}</div>`:""}<div class="row">${cs.map((c,j)=>c.g!==g?"":`<button class="small ${c.t===x.bt?"sel":""}" data-a="swap" data-v="${i}" data-j="${j}" ${c.off?"disabled":""}>${esc(c.l)}${c.off?" · нет":c.p!==m.p?` · ${c.p}`:""}</button>`).join("")}</div>`).join("");
+  }
+  modsFor(x.bn).forEach(g=>{
+    h+=`<div class="grp">${esc(g.n)}</div><div class="row">${g.opts.map(o=>{const on=(x.m||[]).some(y=>y.g===g.n&&y.n===o.n);return`<button class="small ${on?"sel":""}" data-a="mod" data-v="${i}" data-g="${esc(g.n)}" data-o="${esc(o.n)}" ${o.off&&!on?"disabled":""}>${esc(o.n)}${o.off?" · нет":" +"+modPrice(g,o,x.bn)}</button>`}).join("")}</div>`;
+  });
+  return h?`<div class="pick">${h}</div>`:"";
+}
+/* change one unit of a line (split it off when the line has several) */
+function retarget(i,fn){
+  const x=draft.items[i];let y=x;
+  if(x.q>1){y={...x,m:(x.m||[]).map(z=>({...z})),q:1,oc:int(x.oc)>x.q-1?1:0};x.oc=Math.min(int(x.oc),x.q-1);x.q--;draft.items.splice(i+1,0,y)}
+  fn(y);rebuild(y);
+  const same=draft.items.find(z=>z!==y&&z.t===y.t&&z.p===y.p);
+  if(same){same.q+=y.q;if(same.oc!=null||y.oc!=null)same.oc=int(same.oc)+int(y.oc);draft.items.splice(draft.items.indexOf(y),1)}
 }
 function swap(i,j){
-  const x=draft.items[i],m=menu().find(m=>m.v.length&&choices(m).some(c=>c.t===x.t)),c=choices(m)[j];
-  if(c.t===x.t||c.off)return;
-  const same=draft.items.find(y=>y.t===c.t&&y.p===c.p);
-  if(same)same.q++;else draft.items.splice(i+(x.q>1?1:0),0,{t:c.t,p:c.p,q:1,...(x.k?{k:x.k}:{})});
-  if(x.q>1)x.q--;else draft.items.splice(draft.items.indexOf(x),1);
+  const x=draft.items[i],m=menu().find(m=>m.n===x.bn);if(!m)return;
+  const c=choices(m)[j];if(!c||c.t===x.bt||c.off)return;
+  retarget(i,y=>{y.bt=c.t;y.b=c.p});
 }
-
-const unpaidServed=o=>!o.cancelled&&!o.debt&&due(o)>0&&o.stage===3;
+function toggleMod(i,g,on){
+  retarget(i,y=>{
+    const had=(y.m||[]).some(z=>z.g===g&&z.n===on);
+    y.m=(y.m||[]).filter(z=>z.g!==g);
+    if(!had){const G=mods().find(q=>q.n===g),O=G&&G.opts.find(q=>q.n===on);if(O)y.m.push({g,n:on,p:modPrice(G,O,y.bn)})}
+    const order=mods().map(q=>q.n);y.m.sort((p,q)=>order.indexOf(p.g)-order.indexOf(q.g));
+  });
+}
+const unpaidServed=o=>!o.cancelled&&!o.debt&&!o.waived&&due(o)>0&&o.stage===3;
 const swapped=o=>(o.swaps||[]).reduce((s,x)=>s+x.x,0);
 const unsettled=o=>due(o)>0||refund(o)>0||o.owe>0;
 const moneyDays=o=>[...(o.pays||[]),...(o.swaps||[])].map(x=>x.d);
@@ -319,15 +366,46 @@ function dealBlock(){
   <p class="mut">Выбрано: ${dealPick.length?esc(reqText({req:dealPick})):"пока ничего"}</p>
   <button data-a="adddeal">Добавить акцию</button></div>`;
 }
+const AK=(a,v,x="")=>a+":"+v+":"+x;
+function modEdit(g,gi){
+  const open=modOpen===gi,applyN=menu().filter(m=>modApplies(g,m)).length;
+  const opt=(o,j)=>`<div class="line sub"><input class="grow" data-moname="${gi}:${j}" value="${esc(o.n)}" aria-label="Название"><span class="mut">+</span><input data-moprice="${gi}:${j}" inputmode="numeric" value="${int(o.p)}" style="width:64px" aria-label="Надбавка"><button class="small" data-a="moup" data-v="${gi}" data-j="${j}" aria-label="Выше">↑</button><button class="small" data-a="modown" data-v="${gi}" data-j="${j}" aria-label="Ниже">↓</button><button class="danger" data-a="model" data-v="${gi}" data-j="${j}" aria-label="Убрать">${armed===AK("model",gi,j)?"Убрать?":"✕"}</button></div>`;
+  return`<div class="modg"><div class="line"><input class="grow" data-mname="${gi}" value="${esc(g.n)}" aria-label="Название группы"><button class="small ${open?"sel":""}" data-a="mgopen" data-v="${gi}">${open?"Свернуть":"Настроить"}</button><button class="danger" data-a="mgdel" data-v="${gi}" aria-label="Убрать группу">${armed===AK("mgdel",gi)?"Убрать?":"✕"}</button></div>
+  <div class="mut">${g.opts.length?esc(g.opts.map(o=>o.n+" +"+int(o.p)).join(", ")):"Вариантов пока нет"} · подходит к напиткам: ${applyN}</div>
+  ${open?`${g.opts.map(opt).join("")}
+  <div class="row sub"><input class="grow" id="mon" placeholder="Новый вариант: карамель"><input id="mop" inputmode="numeric" placeholder="+сом" style="width:70px"><button data-a="moadd" data-v="${gi}">Добавить</button><button class="small" data-a="mosort" data-v="${gi}">А–Я</button></div>
+  <p class="mut">Новые варианты встают по алфавиту. Стрелки меняют порядок вручную. «А–Я» снова сортирует.</p>
+  <div class="grp">Где доступна (раздел целиком или отдельные напитки)</div>
+  <div class="row">${cats().map(c=>`<button class="small ${g.cats.includes(c)?"sel":""}" data-a="mgcat" data-v="${gi}" data-x="${esc(c)}">Раздел: ${esc(c)}</button>`).join("")}</div>
+  <div class="row">${menu().map(m=>`<button class="small ${modApplies(g,m)?"sel":""}" data-a="mgitem" data-v="${gi}" data-x="${esc(m.n)}">${esc(m.n)}</button>`).join("")}</div>
+  <div class="row"><button class="small ${modOv===gi?"sel":""}" data-a="mgov" data-v="${gi}">Своя цена у отдельных напитков</button></div>
+  ${modOv===gi?menu().filter(m=>modApplies(g,m)).map(m=>`<div class="sub"><div class="grp">${esc(m.n)}</div><div class="row">${g.opts.map(o=>`<label style="font-size:13px">${esc(o.n)}<input data-ovi="${gi}" data-ovn="${esc(m.n)}" data-ovo="${esc(o.n)}" inputmode="numeric" placeholder="${int(o.p)}" value="${g.ov[m.n+"|"+o.n]??""}" style="width:70px"></label>`).join("")}</div></div>`).join("")||`<p class="mut">Сначала выбери, где группа доступна.</p>`:""}`:""}</div>`;
+}
+function modBlock(){
+  return`<h2>Добавки: сироп, молоко…</h2><div class="card">
+  <p class="mut" style="margin-top:0">Сделай группу один раз и привяжи сразу к разделу или к нескольким напиткам. В заказе можно выбрать по одному варианту из каждой группы (сироп + альтернативное молоко). Цена пишется как надбавка: +10.</p>
+  ${mods().map(modEdit).join("")}
+  <div class="row" style="margin-top:8px"><input class="grow" id="mgn" placeholder="Новая группа: Сироп, Молоко…"><button data-a="mgadd">Добавить группу</button></div></div>`;
+}
+function acctBlock(a){
+  const all=orders().filter(o=>o.acct===a.id&&!o.cancelled),open=all.filter(o=>due(o)>0);
+  const debt=open.reduce((s,o)=>s+due(o),0),taken=all.reduce((s,o)=>s+total(o),0);
+  return`<div class="card"><div class="line"><input class="grow" data-aname="${a.id}" value="${esc(a.n)}" aria-label="Название"><button class="danger" data-a="adelacct" data-v="${a.id}" aria-label="Убрать">${armed===AK("adelacct",a.id)?"Убрать?":"✕"}</button></div>
+  <div class="line"><span>Долг сейчас</span><span class="sum">${money(debt)}</span></div>
+  <div class="mut">Всего взяли ${money(taken)} · уже оплатили ${money(all.reduce((s,o)=>s+Math.min(paid(o),total(o)),0))} · заказов ${all.length}</div>
+  <div class="row" style="margin-top:6px"><button class="small ${acctOpen===a.id?"sel":""}" data-a="aopen" data-v="${a.id}">Заказы (${open.length})</button>${debt?`<button class="small" data-a="asettle" data-v="${a.id}" data-k="c">${armed===AK("asettle",a.id,"c")?"Точно налом?":"Оплатили налом"}</button><button class="small" data-a="asettle" data-v="${a.id}" data-k="b">${armed===AK("asettle",a.id,"b")?"Точно безналом?":"Оплатили безналом"}</button>`:""}</div>
+  ${acctOpen===a.id?`<div class="cards">${open.map(card).join("")||`<p class="mut">Открытых заказов нет.</p>`}</div>`:""}</div>`;
+}
 function nowBlock(){
   const S=sw(),addons=[...new Set(menu().flatMap(m=>m.v.map(x=>x.n)))],addonOff=n=>menu().some(m=>m.v.some(x=>x.n===n&&x.off));
   const row=(label,off,attrs)=>`<div class="line"><span>${esc(label)}</span><button class="small ${off?"danger sel":""}" ${attrs}>${off?"Нет":"Есть"}</button></div>`;
   return`<h2>Сейчас нет</h2><div class="card">
   ${row("Лёд",S.ice,'data-a="sw" data-v="noIce"')}${row("Стаканчики",S.cups,'data-a="sw" data-v="noCups"')}
   ${addons.map(n=>`<div class="line"><span>${esc(n)}</span><button class="small ${addonOff(n)?"danger sel":""}" data-a="addon" data-v="${esc(n)}">${addonOff(n)?"Нет":"Есть"}</button><button class="danger" data-a="adel" data-v="${esc(n)}" aria-label="Убрать">${armed==="adel"+n?"Убрать?":"✕"}</button></div>`).join("")}
-  ${S.things.map((t,i)=>`<div class="line"><span>${esc(t.n)}${(t.links||[]).length?` <span class="mut">· связано: ${t.links.length}</span>`:""}</span><button class="small ${t.off?"danger sel":""}" data-a="thing" data-v="${i}">${t.off?"Нет":"Есть"}</button><button class="small ${linkFor===i?"sel":""}" data-a="tlinkopen" data-v="${i}">Связать</button><button class="danger" data-a="tdel" data-v="${i}" aria-label="Убрать">✕</button></div>${linkFor===i?`<div class="linkbox"><p class="mut" style="margin-top:0">Когда «${esc(t.n)}» закончилось, выбранное станет недоступно (в кассе и в меню):</p><div class="row">${cats().map(c=>`<button class="small ${hasLink(t,"cat",c)?"sel":""}" data-a="tlink" data-v="${i}" data-t="cat" data-x="${esc(c)}">Раздел: ${esc(c)}</button>`).join("")}${menu().map(m=>`<button class="small ${hasLink(t,"item",m.n)?"sel":""}" data-a="tlink" data-v="${i}" data-t="item" data-x="${esc(m.n)}">${esc(m.n)}</button>`).join("")}</div></div>`:""}`).join("")}
+  ${mods().flatMap((g,gi)=>g.opts.map((o,j)=>`<div class="line"><span>${esc(g.n)}: ${esc(o.n)}</span><button class="small ${o.off?"danger sel":""}" data-a="motog" data-v="${gi}" data-j="${j}">${o.off?"Нет":"Есть"}</button></div>`)).join("")}
+  ${S.things.map((t,i)=>`<div class="line"><span><input data-tname="${i}" value="${esc(t.n)}" aria-label="Название" style="width:100%">${(t.links||[]).length?` <span class="mut">· связано: ${t.links.length}</span>`:""}</span><button class="small ${t.off?"danger sel":""}" data-a="thing" data-v="${i}">${t.off?"Нет":"Есть"}</button><button class="small ${linkFor===i?"sel":""}" data-a="tlinkopen" data-v="${i}">Связать</button><button class="danger" data-a="tdel" data-v="${i}" aria-label="Убрать">✕</button></div>${linkFor===i?`<div class="linkbox"><p class="mut" style="margin-top:0">Когда «${esc(t.n)}» закончилось, выбранное станет недоступно (в кассе и в меню):</p><div class="row">${cats().map(c=>`<button class="small ${hasLink(t,"cat",c)?"sel":""}" data-a="tlink" data-v="${i}" data-t="cat" data-x="${esc(c)}">Раздел: ${esc(c)}</button>`).join("")}${menu().map(m=>`<button class="small ${hasLink(t,"item",m.n)?"sel":""}" data-a="tlink" data-v="${i}" data-t="item" data-x="${esc(m.n)}">${esc(m.n)}</button>`).join("")}</div></div>`:""}`).join("")}
   <div class="row" style="margin-top:8px"><input class="grow" id="thn" placeholder="Своя добавка: сироп ваниль…"><button data-a="tadd">Добавить</button></div>
-  <p class="mut" style="margin-bottom:0">Нет льда: холодные напитки отключаются. Нет стаканчиков: напитки только со своим стаканом. Добавка («с карамелью») отключается у всех напитков сразу. Своя добавка (сироп, молоко…) показывается гостям строкой «Сейчас нет». Кнопка «Связать» привязывает её к разделам или напиткам: тогда они тоже станут недоступны.</p></div>
+  <p class="mut" style="margin-bottom:0">Нет льда: холодные напитки отключаются. Нет стаканчиков: напитки только со своим стаканом. Варианты добавок включаются и выключаются здесь. Своя вещь (молоко, сироп…) показывается гостям строкой «Сейчас нет», а «Связать» привязывает её к разделам или напиткам: они тоже станут недоступны. Название можно поправить прямо в строке.</p></div>
   <h2>Скидки и заметки в меню</h2><div class="card">
   <label>Скидка за свой стакан, сом (за напиток)<input id="cr" inputmode="numeric" value="${S.rate||""}" placeholder="0"></label>
   <p class="mut">Показывается гостям и применяется в заказе кнопкой «Со своим стаканом». Холодные и горячие напитки отмечай в позиции кнопкой 🔥/🧊, а выпечку и сладкое как «Еда».</p>
@@ -337,49 +415,54 @@ function nowBlock(){
   <div class="row" style="margin-top:8px"><input class="grow" id="nt" placeholder="Заметка внизу меню"><button data-a="nadd">Добавить</button></div></div>`;
 }
 
+const cupRow=(x,i)=>isDrink(x)&&(sw().rate>0||sw().cups)?`<div class="row" style="margin:2px 0 6px"><span class="mut">🥤 Свой стакан${sw().rate?` (−${sw().rate})`:""}:</span><span class="stp"><button data-a="oc" data-v="${i}" data-d="-1" aria-label="Меньше">−</button><b>${Math.min(int(x.oc),x.q)} из ${x.q}</b><button data-a="oc" data-v="${i}" data-d="1" aria-label="Больше">+</button></span></div>`:"";
 const views={
 new(){
   const t=total(draft);
   return`<div class="split"><div class="pane"><h1>${draft.id?"Изменить заказ":"Новый заказ"}</h1>
   ${sw().ice?`<div class="note">🧊 Льда нет: холодные напитки недоступны.</div>`:""}${sw().cups?`<div class="note">🥤 Стаканчиков нет: напитки только со своим стаканом.</div>`:""}${sw().things.some(t=>t.off)?`<div class="note">🚫 Сейчас нет: ${esc(sw().things.filter(t=>t.off).map(t=>t.n).join(", "))}</div>`:""}
   <div class="row" style="margin-bottom:8px">${["",...cats()].map(c=>`<button data-a="section" data-v="${esc(c)}" class="${section===c?"sel":""}">${esc(c||"Всё")}</button>`).join("")}</div>
-  ${cats().filter(c=>!section||c===section).map(c=>`${section?"":`<h2>${esc(c)}</h2>`}<div class="grid">${menu().map((m,i)=>m.cat!==c?"":`<button data-a="add" data-v="${i}" ${unavailable(m)?'disabled class="off"':""}>${esc(m.n)}<small>${m.off?"закончилось":m.kind==="cold"&&sw().ice?"нет льда":blockedBy(m)?"нет: "+esc(blockedBy(m)):money(m.p)}</small></button>`).join("")}</div>`).join("")}
+  ${cats().filter(c=>!section||c===section).map(c=>`${section?"":`<h2>${esc(c)}</h2>`}<div class="grid">${eachIn(c,(m,i)=>`<button data-a="add" data-v="${i}" ${unavailable(m)?'disabled class="off"':""}>${esc(m.n)}<small>${m.off?"закончилось":m.kind==="cold"&&sw().ice?"нет льда":blockedBy(m)?"нет: "+esc(blockedBy(m)):money(m.p)}</small></button>`).join("")}</div>`).join("")}
   <h2>Чего нет в меню</h2>
   <div class="row"><input class="grow" id="xn" placeholder="Что просят"><input id="xp" inputmode="numeric" placeholder="Цена" style="width:90px"><button data-a="custom">Добавить</button></div>
   </div><div class="cart">
   <h2>Заказ</h2>
   <div class="card">
-  ${draft.items.length?draft.items.map((x,i)=>`<div class="item"><div class="line"><span>${esc(x.t)} <span class="mut">${x.p}</span>${menu().some(m=>unavailable(m)&&(x.t===m.n||x.t.startsWith(m.n+", ")))?` <span class="tag bad">закончилось</span>`:""}</span><button data-a="less" data-v="${i}" aria-label="Меньше">−</button><b>${x.q}</b><button data-a="more" data-v="${i}" aria-label="Больше">+</button></div>${options(x,i)}</div>`).join(""):`<div class="mut">Нажимай на позиции меню, они появятся здесь.</div>`}
-  ${sw().rate>0||sw().cups?`<div class="row" style="margin-top:8px"><button data-a="own" class="${draft.own?"sel":""}">🥤 Со своим стаканом${sw().rate?` (−${sw().rate} за напиток)`:""}</button>${draft.own?`<span class="stp"><button data-a="cups" data-v="-1">−</button><b>${Math.max(1,int(draft.cups))}</b><button data-a="cups" data-v="1">+</button></span>`:""}</div>`:""}
+  ${draft.items.length?draft.items.map((x,i)=>`<div class="item"><div class="line"><span>${esc(x.t)} <span class="mut">${x.p}</span>${menu().some(m=>unavailable(m)&&(x.t===m.n||x.t.startsWith(m.n+", ")))?` <span class="tag bad">закончилось</span>`:""}</span><button data-a="less" data-v="${i}" aria-label="Меньше">−</button><b>${x.q}</b><button data-a="more" data-v="${i}" aria-label="Больше">+</button></div>${options(x,i)}${cupRow(x,i)}</div>`).join(""):`<div class="mut">Нажимай на позиции меню, они появятся здесь.</div>`}
   ${sw().discounts.map((d,i)=>{const x=(draft.ds||[]).find(y=>y.n===d.n);return`<div class="row" style="margin-top:8px"><button data-a="dtoggle" data-v="${i}" class="${x?"sel":""}">🏷 ${esc(d.n)} (−${d.a}${d.per==="order"?"":" за напиток"})</button>${x&&d.per!=="order"?`<span class="stp"><button data-a="dcount" data-n="${esc(d.n)}" data-v="-1">−</button><b>${x.c??1}</b><button data-a="dcount" data-n="${esc(d.n)}" data-v="1">+</button></span>`:""}</div>`}).join("")}
   ${dealLines(draft).map(x=>`<div class="mut" style="margin-top:6px">🎁 Акция «${esc(x.d.n)}»${x.k>1?" ×"+x.k:""}: −${money(int(x.d.a)*x.k)}</div>`).join("")}
-  ${(draft.own||(draft.ds||[]).some(x=>x.per!=="order"))&&!drinks(draft)?`<div class="mut" style="margin-top:6px">В заказе нет напитков, скидка за напиток не считается.</div>`:""}
+  ${((draft.ds||[]).some(x=>x.per!=="order"))&&!drinks(draft)?`<div class="mut" style="margin-top:6px">В заказе нет напитков, скидка за напиток не считается.</div>`:""}
   ${discount(draft)?`<div class="mut" style="margin-top:6px">Скидка всего: −${money(discount(draft))}${esc(discNames(draft))}</div>`:""}
   <div class="row" style="margin:10px 0"><span class="grow">Итого</span><span class="num">${money(t)}</span></div>
   <input id="dn" placeholder="Имя или столик (для долга обязательно)" data-f="draft.name" value="${esc(draft.name)}">
   <input id="dc" placeholder="Комментарий: без сахара, погорячее…" data-f="draft.note" value="${esc(draft.note)}" style="margin-top:8px">
   <div class="row" style="margin-top:8px">${[["here","Здесь"],["away","С собой"]].map(([k,l])=>`<button data-a="to" data-v="${k}" class="${draft.to===k?"sel":""}">${l}</button>`).join("")}</div>
   ${draft.id?"":`<h2>Оплата</h2><div class="row">${[["later","Не оплачено"],["cash","Нал"],["card","Безнал"],["mix","Частями"],["debt","Долг"]].map(([k,l])=>`<button data-a="mode" data-v="${k}" class="${draft.mode===k?"sel":""}">${l}</button>`).join("")}</div>
+  ${draft.mode==="debt"&&accts().length?`<div class="row" style="margin-top:8px"><span class="mut">Или на счёт:</span>${accts().map(a=>`<button class="small ${draft.acct===a.id?"sel":""}" data-a="dacct" data-v="${a.id}">🏢 ${esc(a.n)}</button>`).join("")}</div>`:""}
   ${draft.mode==="mix"?`<div class="grid" style="margin-top:8px"><label>Налом<input id="mc" inputmode="numeric" data-f="draft.cash" value="${esc(draft.cash)}"></label><label>Безналом<input id="mb" inputmode="numeric" data-f="draft.card" value="${esc(draft.card)}"></label></div>`:""}
   ${draft.mode==="cash"||draft.mode==="mix"?`<label style="margin-top:8px">Дали наличными (посчитаю сдачу)<input id="mg" inputmode="numeric" data-f="draft.given" value="${esc(draft.given)}"></label><div class="num" id="chd">${changeText(draft.given,draftCash())}</div>${changeChips(draft.chg,changeDue(draft.given,draftCash()))}`:""}`}
   <p class="tag bad" ${msg?"":"hidden"}>${esc(msg)}</p>
   <div class="row" style="margin-top:10px"><button class="main grow" data-a="submit">${draft.id?"Сохранить изменения":"Записать заказ"}</button><button data-a="clear">${draft.id?"Не менять":"Очистить"}</button></div>
   </div>
-  <button data-a="tab" data-v="menu">Меню, цены и стоп-лист</button></div></div>`;
+  ${isOwner()?`<button data-a="tab" data-v="menu">Меню, цены и стоп-лист</button>`:""}</div></div>`;
 },
 orders(){
   const all=orders(),t=today();
-  const list=all.filter(o=>filter==="cancel"?o.cancelled&&(o.day===t||refund(o)>0):filter==="all"?!o.cancelled&&o.day===t:o.owe>0||refund(o)>0||(!o.cancelled&&o.stage<3&&(o.day===t||(due(o)>0&&!o.debt))));
+  const list=all.filter(o=>filter==="cancel"?o.cancelled&&(o.day===t||refund(o)>0):filter==="all"?!o.cancelled&&o.day===t:o.owe>0||refund(o)>0||unpaidServed(o)||(!o.cancelled&&o.stage<3&&(o.day===t||(due(o)>0&&!o.debt))));
   return`<h1>Заказы</h1><div class="row" style="margin-bottom:10px">${[["active","В работе"],["all","Все за сегодня"],["cancel","Отменённые"]].map(([k,l])=>`<button data-a="filter" data-v="${k}" class="${filter===k?"sel":""}">${l}</button>`).join("")}</div>
   ${list.length?`<div class="cards">${list.map(card).join("")}</div>`:`<p class="mut">${ready?"Здесь пока пусто.":"Загружаю…"}</p>`}`;
 },
 unpaid(){
   const list=orders().filter(unpaidServed);
-  return`<h1>Не оплачено</h1><p>Отдали, но не заплатили: <span class="sum">${money(list.reduce((s,o)=>s+due(o),0))}</span></p><p class="mut">Сюда заказ попадает, когда его отдали, а оплаты нет. Когда заплатят, нажми «Оплата». Если обещали отдать позже, в «Оплата» отметь «Остаток в долг» и впиши имя.</p><div class="cards">${list.map(card).join("")||`<p class="mut">Все отданные заказы оплачены.</p>`}</div>`;
+  return`<h1>Не оплачено</h1><p>Отдали, но не заплатили: <span class="sum">${money(list.reduce((s,o)=>s+due(o),0))}</span></p><p class="mut">Такой заказ висит и в «Заказах», пока его не закроют: оплата, долг на имя или счёт, или «Не долг».</p><div class="cards">${list.map(card).join("")||`<p class="mut">Все отданные заказы оплачены.</p>`}</div>`;
 },
 debts(){
-  const list=orders().filter(o=>o.debt&&due(o)>0);
-  return`<h1>Долги</h1><p>Всего должны: <span class="sum">${money(list.reduce((s,o)=>s+due(o),0))}</span></p><div class="cards">${list.map(card).join("")||`<p class="mut">Должников нет.</p>`}</div>${owed()}`;
+  const list=orders().filter(o=>o.debt&&due(o)>0),personal=list.filter(o=>!acctOf(o));
+  return`<h1>Долги</h1><p>Всего должны: <span class="sum">${money(list.reduce((s,o)=>s+due(o),0))}</span></p>
+  <h2>Организации и счета</h2><p class="mut" style="margin-top:0">Для тех, кто берёт всё время, а платит потом (например, МО). У каждого свой счёт, считается отдельно.</p>
+  <div class="cards">${accts().map(acctBlock).join("")}</div>
+  <div class="card"><div class="row"><input class="grow" id="acn" placeholder="Новая организация: МО…"><button data-a="aadd">Добавить</button></div></div>
+  <h2>Должники по имени: ${money(personal.reduce((s,o)=>s+due(o),0))}</h2><div class="cards">${personal.map(card).join("")||`<p class="mut">Должников нет.</p>`}</div>${owed()}`;
 },
 total(){
   const t=today(),all=orders(),days={},sold={};
@@ -391,7 +474,7 @@ total(){
   const line=(l,v)=>`<div class="line"><span>${l}</span><span class="sum">${v}</span></div>`;
   return`<h1>Итоги за сегодня</h1>
   <div class="card">${line("Получено налом",money(d.c))}${line("Получено безналом",money(d.b))}${line("Всего получено",money(d.c+d.b))}${d.s?line("Сдачу вернула переводом (уже учтено)",money(d.s)):""}${line("Чужая сдача в кассе (я должна)",money(all.reduce((s,o)=>s+(o.owe||0),0)))}</div>
-  <div class="card">${line("Заказов",mine.length)}${line("Сумма заказов",money(mine.reduce((s,o)=>s+total(o),0)))}${line("Не оплачено (без долгов)",money(all.filter(o=>!o.debt&&due(o)>0).reduce((s,o)=>s+due(o),0)))}${line("Долги за все дни",money(all.filter(o=>o.debt&&due(o)>0).reduce((s,o)=>s+due(o),0)))}</div>
+  <div class="card">${line("Заказов",mine.length)}${line("Сумма заказов",money(mine.reduce((s,o)=>s+total(o),0)))}${line("Не оплачено (без долгов)",money(all.filter(o=>!o.debt&&due(o)>0).reduce((s,o)=>s+due(o),0)))}${line("Долги за все дни",money(all.filter(o=>o.debt&&due(o)>0).reduce((s,o)=>s+due(o),0)))}${line("из них организации",money(all.filter(o=>o.debt&&acctOf(o)&&due(o)>0).reduce((s,o)=>s+due(o),0)))}</div>
   <h2>Что заказывали</h2><div class="card">${Object.entries(sold).sort((a,b)=>b[1]-a[1]).map(([n,q])=>line(esc(n),q)).join("")||`<span class="mut">Пока ничего.</span>`}</div>
   <h2>Другие дни</h2><div class="card">${Object.keys(days).filter(k=>k!==t).sort().reverse().map(k=>`<div class="line"><span>${k.slice(8)}.${k.slice(5,7)}<br><small class="mut">нал ${days[k].c} · безнал ${days[k].b}</small></span>${purgeButton(k,"Удалить")}</div>`).join("")||`<span class="mut">Пока нет.</span>`}</div>
   <h2>Очистить историю</h2><div class="card"><p class="mut" style="margin-top:0">Удаляется навсегда. Долги, неоплаченные заказы и невыданная сдача остаются.</p><div class="row">${purgeButton(t,"Удалить сегодня")}${purgeButton("all","Очистить всё")}</div></div>`;
@@ -400,9 +483,10 @@ menu(){
   const price=(key,p,label)=>`<input id="mp${key}" data-price="${key}" inputmode="numeric" value="${p}" aria-label="Цена: ${esc(label)}" style="width:90px">`;
   const del=(key,attrs)=>`<button class="danger" ${attrs} aria-label="Убрать">${armed===key?"Убрать?":"✕"}</button>`;
   return`<h1>Меню и цены</h1><p class="mut">Сначала тут примерное меню. Поменяй на своё. «+ вариант» добавляет, например, «с карамелью». Кнопка «Есть» ставит позицию в стоп-лист.</p>
-  ${nowBlock()}${dealBlock()}
-  ${cats().map(c=>`<h2>${esc(c)}</h2><div class="card">${menu().map((m,i)=>m.cat!==c?"":`<div class="line"><span>${esc(m.n)}</span><button class="small ${m.off?"danger sel":""}" data-a="off" data-v="${i}">${m.off?"Нет":"Есть"}</button>${price(i,m.p,m.n)}${del("m"+i,`data-a="mdel" data-v="${i}"`)}</div>
-  ${m.v.map((x,j)=>`<div class="line sub"><span>${x.g?`<span class="mut">${esc(x.g)}: </span>`:""}${esc(x.n)}</span>${price(i+":"+j,x.p,m.n+" "+x.n)}${del("v"+i+":"+j,`data-a="vdel" data-v="${i}" data-j="${j}"`)}</div>`).join("")}
+  ${nowBlock()}${modBlock()}${dealBlock()}
+  <p class="mut" style="margin-bottom:0">Разделы: название можно поправить прямо в заголовке, стрелки меняют порядок. Внутри раздела позиции идут от дешёвых к дорогим по основной цене.</p>
+  ${cats().map((c,ci)=>`<div class="hrow"><input class="h2in" data-cname="${esc(c)}" value="${esc(c)}" aria-label="Название раздела"><button class="small" data-a="catup" data-v="${ci}" aria-label="Выше">↑</button><button class="small" data-a="catdown" data-v="${ci}" aria-label="Ниже">↓</button></div><div class="card">${eachIn(c,(m,i)=>`<div class="line"><span>${esc(m.n)}</span><button class="small ${m.off?"danger sel":""}" data-a="off" data-v="${i}">${m.off?"Нет":"Есть"}</button>${price(i,m.p,m.n)}${del("m"+i,`data-a="mdel" data-v="${i}"`)}</div>
+  ${m.v.map((x,j)=>`<div class="line sub"><span>${x.g?`<span class="mut">${esc(x.g)}: </span>`:""}<input data-vname="${i}:${j}" value="${esc(x.n)}" aria-label="Название" style="width:100%"></span>${price(i+":"+j,x.p,m.n+" "+x.n)}${del("v"+i+":"+j,`data-a="vdel" data-v="${i}" data-j="${j}"`)}</div>`).join("")}
   ${varFor===i?`<div class="sub"><div class="row"><input id="vg" placeholder="Группа: сироп" style="width:140px"><input class="grow" id="vn" placeholder="карамель"></div><div class="row" style="margin-top:6px"><input id="vp" inputmode="numeric" placeholder="Цена" style="width:90px"><button class="main" data-a="vadd" data-v="${i}">Добавить</button>${[...new Set(menu().flatMap(y=>y.v.map(x=>x.g).filter(Boolean)))].map(g=>`<button class="small" data-a="vgrp" data-v="${esc(g)}">${esc(g)}</button>`).join("")}</div></div>`:`<div class="row sub"><button class="small" data-a="vopen" data-v="${i}">+ вариант</button><button class="small" data-a="kind" data-v="${i}">${KINDS[m.kind]}</button></div>`}`).join("")}</div>`).join("")}
   <h2>Новая позиция</h2>
   <div class="card">
@@ -413,14 +497,21 @@ menu(){
   <p><button class="main" data-a="tab" data-v="new">Готово</button></p>`;
 }};
 
+const STAFF_TABS=["new","orders","unpaid"];
 function render(){
-  const keepVals={};["xn","xp","nn","np","nc","vn","vp","vg","nt","thn","dsn","dsa","dln","dla"].forEach(i=>{if($(i))keepVals[i]=$(i).value});
+  if(!isOwner()&&!STAFF_TABS.includes(tab))tab="new";
+  const keepVals={};["xn","xp","nn","np","nc","vn","vp","vg","nt","thn","dsn","dsa","dln","dla","mgn","mon","mop","acn"].forEach(i=>{if($(i))keepVals[i]=$(i).value});
+  const ws=scrollY,cartEl=document.querySelector(".cart"),cs=cartEl?cartEl.scrollTop:0;
   $("view").innerHTML=views[tab]();
   for(const i in keepVals)if($(i))$(i).value=keepVals[i];
+  const c2=document.querySelector(".cart");if(c2&&cs)c2.scrollTop=cs;
+  if(scrollY!==ws)scrollTo(0,ws);
   const n=orders().filter(o=>!o.cancelled&&o.day===today()&&o.stage<3).length;
   const u=orders().filter(unpaidServed).length;
   $("app").dataset.tab=tab;
-  $("nav").innerHTML=[["new","Новый"],["orders","Заказы"+(n?" · "+n:"")],["unpaid","Не оплачено"+(u?" · "+u:"")],["debts","Долги"],["total","Итоги"]].map(([k,l])=>`<button data-a="tab" data-v="${k}" class="${tab===k?"sel":""}">${l}</button>`).join("");
+  const tabs=[["new","Новый"],["orders","Заказы"+(n?" · "+n:"")],["unpaid","Не оплачено"+(u?" · "+u:"")],["debts","Долги"],["total","Итоги"]].filter(t=>isOwner()||STAFF_TABS.includes(t[0]));
+  $("nav").style.setProperty("--nc",tabs.length);
+  $("nav").innerHTML=tabs.map(([k,l])=>`<button data-a="tab" data-v="${k}" class="${tab===k?"sel":""}">${l}</button>`).join("");
 }
 /* remote updates must not interrupt typing */
 function refresh(){if(document.activeElement?.tagName!=="INPUT")render()}
@@ -430,29 +521,38 @@ const setMenu=patch=>{save("menu/main",{...menuDoc(),...patch});render()};
 function submit(){
   if(!draft.items.length){msg="Добавь хотя бы одну позицию";return}
   const items=draft.items.map(x=>({...x})),name=draft.name.trim(),note=draft.note.trim(),to=draft.to;
-  const own=draft.own,rate=own?int(draft.rate):0,cups=own?Math.max(1,int(draft.cups)):0,ds=(draft.ds||[]).map(d=>({...d}));
+  const cups=cupUnits(draft),own=cups>0,rate=own?(int(draft.rate)||sw().rate):0,ds=(draft.ds||[]).map(d=>({...d}));
   if(draft.id){const o=docs["orders/"+draft.id];if(o)save("orders/"+o.id,{...o,items,name,note,to,own,rate,cups,ds,stage:Math.min(...items.map(x=>x.s??o.stage))});draft=blank();tab="orders";return}
-  if(sw().cups&&!own&&drinks(draft)){msg="Стаканчиков нет: отметь «Со своим стаканом» или убери напитки";return}
+  if(sw().cups&&cups<drinks(draft)){msg="Стаканчиков нет: у каждого напитка отметь «Свой стакан» или убери напиток";return}
   const sum=total(draft),m=draft.mode;
   const c=m==="cash"?sum:m==="mix"?int(draft.cash):0,b=m==="card"?sum:m==="mix"?int(draft.card):0;
   if(c+b>sum){msg="Нал и безнал вместе больше суммы заказа";return}
-  if(m==="debt"&&!name){msg="Напиши имя должника";return}
+  const ac=m==="debt"?accts().find(a=>a.id===draft.acct):null;if(m==="debt"&&!name&&!ac){msg="Напиши имя должника или выбери счёт";return}
   const change=m==="cash"||m==="mix"?changeDue(draft.given,c):0;
   const owe=draft.chg==="owe"?change:0,swaps=draft.chg==="card"&&change?[{x:change,d:today()}]:[];
-  if(owe&&!name){msg="Напиши имя, кому должна сдачу";return}
+  if(owe&&!name&&!ac){msg="Напиши имя, кому должна сдачу";return}
   const t=today(),id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   const num=Math.max(0,...orders().filter(o=>o.day===t).map(o=>o.n))+1;
-  save("orders/"+id,{id,n:num,day:t,created:Date.now(),name,note,to,own,rate,cups,ds,dl:JSON.parse(JSON.stringify(draft.dl??sw().deals)),owe,swaps,items,stage:0,debt:m==="debt",cancelled:false,pays:c||b?[{c,b,d:t}]:[]});
+  save("orders/"+id,{id,n:num,day:t,created:Date.now(),name:name||(ac?ac.n:""),acct:ac?ac.id:null,note,to,own,rate,cups,ds,dl:JSON.parse(JSON.stringify(draft.dl??sw().deals)),owe,swaps,items,stage:0,debt:m==="debt",cancelled:false,pays:c||b?[{c,b,d:t}]:[]});
   draft=blank();tab="orders";filter="active";
 }
-function addItem(t,p,k){const x=draft.items.find(i=>i.t===t&&i.p===p);if(x)x.q++;else draft.items.push({t,p,q:1,...(k?{k}:{})})}
+/* lines of a saved order as an editable draft (old orders had one cup count for the whole order) */
+function linesFor(o){
+  let left=o.own?(o.cups??drinks(o)):0;
+  return o.items.map(x=>{const y=norm(x);if(y.oc==null&&isDrink(y)){y.oc=Math.min(left,y.q);left-=y.oc}return y});
+}
+function addItem(t,p,k){const x=draft.items.find(i=>i.t===t&&i.p===p&&!(i.m||[]).length);if(x)x.q++;else draft.items.push({t,p,q:1,bt:t,b:p,bn:t,m:[],...(k?{k}:{})})}
 
 document.addEventListener("click",e=>{
   const el=e.target.closest("[data-a]");if(!el)return;
   const a=el.dataset.a,v=el.dataset.v,o=docs["orders/"+el.dataset.id];
   msg="";
-  const confirmKey=a==="mdel"?"m"+v:a==="vdel"?"v"+v+":"+el.dataset.j:a==="purge"||a==="adel"?a+v:a+(o?o.id:"");
-  if(["del","cancel","mdel","vdel","gave","gavecard","unswap","purge","adel"].includes(a)&&armed!==confirmKey){armed=confirmKey;render();return}
+  const STAFF_OK=["chg","tab","filter","section","add","swap","mod","oc","custom","more","less","mode","to","clear","submit","stage","lnext","lprev","lsplit","repeat","pay","pclose","pdebt","pacct","dacct","q","psave","dtoggle","dcount"];
+  if(!isOwner()&&!STAFF_OK.includes(a))return;
+  if(!isOwner()&&a==="tab"&&!STAFF_TABS.includes(v))return;
+  const NEWK=["mgdel","model","adelacct","asettle"];
+  const confirmKey=NEWK.includes(a)?AK(a,v,el.dataset.j??el.dataset.k??""):a==="mdel"?"m"+v:a==="vdel"?"v"+v+":"+el.dataset.j:a==="purge"||a==="adel"?a+v:a+(o?o.id:"");
+  if(["del","cancel","mdel","vdel","gave","gavecard","unswap","purge","adel","waive",...NEWK].includes(a)&&armed!==confirmKey){armed=confirmKey;render();return}
   armed=null;
   if(a==="chg")(payId?pay:draft).chg=v;
   else if(a==="tab"){tab=v;payId=null;scrollTo(0,0)}
@@ -460,16 +560,43 @@ document.addEventListener("click",e=>{
   else if(a==="section")section=v;
   else if(a==="add"){const m=menu()[v];addItem(m.n,m.p,m.kind)}
   else if(a==="swap")swap(+v,+el.dataset.j);
+  else if(a==="mod")toggleMod(+v,el.dataset.g,el.dataset.o);
+  else if(a==="oc"){const x=draft.items[v];x.oc=Math.max(0,Math.min(x.q,int(x.oc)+Number(el.dataset.d)));if(x.oc>0&&!draft.rate)draft.rate=sw().rate}
+  else if(a==="waive")return update(o,{waived:true});
+  else if(a==="unwaive")return update(o,{waived:false});
+  else if(a==="dacct")draft.acct=draft.acct===v?null:v;
+  else if(a==="pacct")pay.acct=pay.acct===v?null:v;
+  else if(a==="aadd"){const n=$("acn").value.trim();if(!n)return;if(accts().some(x=>x.n.toLowerCase()===n.toLowerCase())){alertIn("Такой счёт уже есть");return}$("acn").value="";return setMenu({accts:[...accts(),{id:Date.now().toString(36),n}]})}
+  else if(a==="aopen")acctOpen=acctOpen===v?null:v;
+  else if(a==="adelacct"){const dd=orders().filter(x=>x.acct===v&&!x.cancelled&&due(x)>0).length;if(dd){alertIn("Сначала закрой долг этого счёта");return}acctOpen=null;return setMenu({accts:accts().filter(x=>x.id!==v)})}
+  else if(a==="asettle"){const k=el.dataset.k;orders().filter(x=>x.acct===v&&!x.cancelled&&due(x)>0).forEach(x=>{const d=due(x);save("orders/"+x.id,{...x,pays:[...(x.pays||[]),{c:k==="c"?d:0,b:k==="b"?d:0,d:today()}]})})}
+  else if(a==="mgadd"){const n=$("mgn").value.trim();if(!n)return;if(mods().some(g=>g.n.toLowerCase()===n.toLowerCase())){alertIn("Такая группа уже есть");return}$("mgn").value="";modOpen=mods().length;return setMenu({mods:[...(menuDoc().mods||[]),{n,opts:[],cats:[],items:[],not:[],ov:{}}]})}
+  else if(a==="mgopen")modOpen=modOpen===+v?null:+v;
+  else if(a==="mgdel"){modOpen=null;return setMenu({mods:mods().filter((_,i)=>i!=v)})}
+  else if(a==="mgov")modOv=modOv===+v?null:+v;
+  else if(a==="mgcat"){const G=mods(),g=G[+v],c=el.dataset.x;g.cats=g.cats.includes(c)?g.cats.filter(z=>z!==c):[...g.cats,c];g.not=g.not.filter(n=>menu().find(m=>m.n===n)?.cat!==c);return setMenu({mods:G})}
+  else if(a==="mgitem"){const G=mods(),g=G[+v],n=el.dataset.x,m=menu().find(z=>z.n===n);
+    if(modApplies(g,m)){if(g.items.includes(n))g.items=g.items.filter(z=>z!==n);else g.not=[...g.not,n]}
+    else{if(g.not.includes(n))g.not=g.not.filter(z=>z!==n);else g.items=[...g.items,n]}
+    return setMenu({mods:G})}
+  else if(a==="moadd"){const G=mods(),g=G[+v],n=$("mon").value.trim(),p=$("mop").value.trim();if(!n||(p&&!/^\d+$/.test(p))){alertIn("Напиши название и надбавку цифрами");return}
+    if(g.opts.some(o=>o.n.toLowerCase()===n.toLowerCase())){alertIn("Такой вариант уже есть");return}
+    g.opts.push({n,p:int(p)});if(g.sorted!==false)g.opts.sort((x,y)=>x.n.localeCompare(y.n,"ru"));$("mon").value="";$("mop").value="";return setMenu({mods:G})}
+  else if(a==="mosort"){const G=mods(),g=G[+v];g.opts.sort((x,y)=>x.n.localeCompare(y.n,"ru"));g.sorted=true;return setMenu({mods:G})}
+  else if(a==="moup"||a==="modown"){const G=mods(),g=G[+v],j=+el.dataset.j,k=a==="moup"?j-1:j+1;if(k<0||k>=g.opts.length)return;[g.opts[j],g.opts[k]]=[g.opts[k],g.opts[j]];g.sorted=false;return setMenu({mods:G})}
+  else if(a==="model"){const G=mods(),g=G[+v],j=+el.dataset.j;const o=g.opts[j];g.opts.splice(j,1);Object.keys(g.ov).forEach(k=>{if(k.endsWith("|"+o.n))delete g.ov[k]});return setMenu({mods:G})}
+  else if(a==="motog"){const G=mods(),o=G[+v].opts[+el.dataset.j];o.off=!o.off;return setMenu({mods:G})}
+  else if(a==="catup"||a==="catdown"){const c=cats(),i=+v,k=a==="catup"?i-1:i+1;if(k<0||k>=c.length)return;[c[i],c[k]]=[c[k],c[i]];return setMenu({catOrder:c})}
   else if(a==="custom"){const n=$("xn").value.trim(),p=$("xp").value.trim();if(!n||!/^\d+$/.test(p)){alertIn("Напиши название и цену цифрами");return}addItem(n,int(p));$("xn").value="";$("xp").value=""}
   else if(a==="more")draft.items[v].q++;
-  else if(a==="less"){if(--draft.items[v].q<1)draft.items.splice(v,1)}
+  else if(a==="less"){const x=draft.items[v];if(--x.q<1)draft.items.splice(v,1);else if(x.oc!=null)x.oc=Math.min(x.oc,x.q)}
   else if(a==="mode")draft.mode=v;
   else if(a==="to")draft.to=v;
   else if(a==="clear"){const was=draft.id;draft=blank();if(was)tab="orders"}
   else if(a==="submit")submit();
   else if(a==="stage")return update(o,{stage:+v,items:o.items.map(x=>({...x,s:+v}))});
   else if(a==="lnext"||a==="lprev"){const items=o.items.map(x=>({...x,s:x.s??o.stage})),k=+el.dataset.i;items[k].s=Math.max(0,Math.min(3,items[k].s+(a==="lnext"?1:-1)));return update(o,{items,stage:Math.min(...items.map(x=>x.s))})}
-  else if(a==="lsplit"){const items=o.items.map(x=>({...x})),k=+el.dataset.i;if(items[k].q>1){items[k].q--;items.splice(k+1,0,{...items[k],q:1})}return update(o,{items})}
+  else if(a==="lsplit"){const items=o.items.map(x=>({...x})),k=+el.dataset.i;if(items[k].q>1){const oc=items[k].oc;items[k].q--;const first=oc!=null?Math.min(oc,items[k].q):null;items.splice(k+1,0,{...items[k],q:1,...(oc!=null?{oc:oc-first}:{})});if(oc!=null)items[k].oc=first}return update(o,{items})}
   else if(a==="cancel")return update(o,{cancelled:true,debt:false});
   else if(a==="gave")return update(o,{owe:0});
   else if(a==="gavecard")return update(o,{owe:0,swaps:[...(o.swaps||[]),{x:o.owe,d:today()}]});
@@ -478,18 +605,18 @@ document.addEventListener("click",e=>{
   else if(a==="restore")return update(o,{cancelled:false});
   else if(a==="del")save("orders/"+o.id,null);
   else if(a==="refund"){let extra=refund(o),c=paid(o,"c"),b=paid(o,"b");const fc=Math.min(c,extra);c-=fc;b-=extra-fc;return update(o,{pays:setPaid(o,c,b)})}
-  else if(a==="edit"){draft={...blank(),id:o.id,own:!!o.own,rate:o.rate||0,cups:o.cups??drinks(o),dl:o.dl||[],ds:(o.ds||[]).map(d=>({...d,c:d.c??drinks(o)})),name:o.name,note:o.note||"",to:o.to||"here",items:o.items.map(x=>({...x}))};tab="new";scrollTo(0,0)}
-  else if(a==="repeat"){draft={...blank(),own:!!o.own,rate:sw().rate,cups:o.cups??drinks(o),ds:(o.ds||[]).map(d=>({...d,c:d.c??drinks(o)})),name:o.name,note:o.note||"",to:o.to||"here",items:o.items.map(x=>({...x}))};tab="new";scrollTo(0,0)}
-  else if(a==="pay"){payId=o.id;pay={given:"",chg:"cash",cash:paid(o,"c")||"",card:paid(o,"b")||"",debt:!!o.debt,name:o.name}}
+  else if(a==="edit"){draft={...blank(),id:o.id,rate:o.rate||0,acct:o.acct||null,dl:o.dl||[],ds:(o.ds||[]).map(d=>({...d,c:d.c??drinks(o)})),name:o.name,note:o.note||"",to:o.to||"here",items:linesFor(o)};tab="new";scrollTo(0,0)}
+  else if(a==="repeat"){draft={...blank(),rate:sw().rate,acct:o.acct||null,ds:(o.ds||[]).map(d=>({...d,c:d.c??drinks(o)})),name:o.name,note:o.note||"",to:o.to||"here",items:linesFor(o).map(x=>{const y={...x};delete y.s;return y})};tab="new";scrollTo(0,0)}
+  else if(a==="pay"){payId=o.id;pay={given:"",chg:"cash",cash:paid(o,"c")||"",card:paid(o,"b")||"",debt:!!o.debt,name:o.name,acct:o.acct||null}}
   else if(a==="pclose")payId=null;
   else if(a==="pdebt")pay.debt=!pay.debt;
   else if(a==="q"){const s=total(docs["orders/"+payId]);pay.cash=v==="cash"?s:v==="half"?Math.ceil(s/2):"";pay.card=v==="card"?s:v==="half"?Math.floor(s/2):"";if(v==="cash"||v==="card"||v==="half")pay.debt=false}
   else if(a==="psave"){
     const c=int(pay.cash),b=int(pay.card),name=pay.name.trim();
     if(c+b>total(o))msg="Нал и безнал вместе больше суммы заказа";
-    else if(pay.debt&&c+b<total(o)&&!name)msg="Напиши имя должника";
-    else if(pay.chg==="owe"&&changeDue(pay.given,payNeed(o))&&!name)msg="Напиши имя, кому должна сдачу";
-    else{const change=changeDue(pay.given,payNeed(o)),owe=(o.owe||0)+(pay.chg==="owe"?change:0),swaps=pay.chg==="card"&&change?[...(o.swaps||[]),{x:change,d:today()}]:(o.swaps||[]);payId=null;return update(o,{owe,swaps,name,debt:pay.debt&&c+b<total(o),pays:setPaid(o,c,b)})}
+    else if(pay.debt&&c+b<total(o)&&!name&&!pay.acct)msg="Напиши имя должника или выбери счёт";
+    else if(pay.chg==="owe"&&changeDue(pay.given,payNeed(o))&&!name&&!pay.acct)msg="Напиши имя, кому должна сдачу";
+    else{const change=changeDue(pay.given,payNeed(o)),owe=(o.owe||0)+(pay.chg==="owe"?change:0),swaps=pay.chg==="card"&&change?[...(o.swaps||[]),{x:change,d:today()}]:(o.swaps||[]);payId=null;const ac=pay.debt?accts().find(x=>x.id===pay.acct):null;return update(o,{owe,swaps,name:name||(ac?ac.n:""),acct:pay.debt?(ac?ac.id:null):(o.acct||null),debt:pay.debt&&c+b<total(o),pays:setPaid(o,c,b)})}
   }
   else if(a==="tadd"){const n=$("thn").value.trim();if(!n)return;const all=[...menu().flatMap(m=>m.v.map(x=>x.n)),...sw().things.map(t=>t.n)];if(all.some(x=>x.toLowerCase()===n.toLowerCase())){alertIn("Такая добавка уже есть");return}$("thn").value="";return setMenu({things:[...sw().things,{n,off:false}]})}
   else if(a==="thing")return setMenu({things:sw().things.map((t,i)=>i==v?{...t,off:!t.off}:t)});
@@ -503,9 +630,7 @@ document.addEventListener("click",e=>{
   else if(a==="dpick"){const ty=el.dataset.t,x=el.dataset.x,ix=dealPick.findIndex(r=>r.t===ty&&r.v===x);if(ix>=0)dealPick.splice(ix,1);else dealPick.push({t:ty,v:x})}
   else if(a==="adddeal"){const n=$("dln").value.trim(),x=$("dla").value.trim();if(!n||!/^\d+$/.test(x)||!int(x)||dealPick.length<2){alertIn("Напиши название, сумму скидки и выбери минимум две позиции");return}const req=dealPick;dealPick=[];$("dln").value="";$("dla").value="";return setMenu({deals:[...sw().deals,{n,a:int(x),req}]})}
   else if(a==="deldeal")return setMenu({deals:sw().deals.filter((_,i)=>i!=v)});
-  else if(a==="cups")draft.cups=Math.max(1,Math.min(Math.max(1,drinks(draft)),int(draft.cups)+Number(v)));
   else if(a==="dcount"){const x=(draft.ds||[]).find(y=>y.n===el.dataset.n);if(x)x.c=Math.max(1,Math.min(Math.max(1,drinks(draft)),int(x.c??1)+Number(v)))}
-  else if(a==="own"){draft.own=!draft.own;draft.rate=sw().rate;draft.cups=1}
   else if(a==="kind"){const items=copyMenu(),k=items[v].kind;items[v].kind=k==="hot"?"cold":k==="cold"?"food":"hot";return saveMenu(items)}
   else if(a==="sw")return setMenu({[v]:!menuDoc()[v]});
   else if(a==="adel"){const items=copyMenu();items.forEach(m=>{m.v=m.v.filter(x=>x.n!==v)});return saveMenu(items)}
@@ -524,14 +649,34 @@ document.addEventListener("click",e=>{
 });
 function alertIn(text){problem=text;status();scrollTo(0,0);setTimeout(()=>{if(problem===text){problem="";status()}},4000)}
 document.addEventListener("input",e=>{const f=e.target.dataset.f;if(!f)return;const[o,k]=f.split(".");(o==="pay"?pay:draft)[k]=e.target.value;showChange()});
-document.addEventListener("change",e=>{if(e.target.id==="cr"){setMenu({cupRate:int(e.target.value)});return}const i=e.target.dataset.price;if(i===undefined)return;const items=copyMenu(),[m,j]=i.split(":");(j===undefined?items[m]:items[m].v[j]).p=int(e.target.value);save("menu/main",{...menuDoc(),items})});
+function renameCat(a,b){
+  b=b.trim();if(!b||a===b)return;
+  if(cats().some(c=>c!==a&&c.toLowerCase()===b.toLowerCase())){alertIn("Такой раздел уже есть");render();return}
+  const sub=l=>(l||[]).map(x=>x.t==="cat"&&x.v===a?{...x,v:b}:x),items=copyMenu().map(m=>m.cat===a?{...m,cat:b}:m);
+  orders().filter(o=>(o.dl||[]).some(d=>(d.req||[]).some(r=>r.t==="cat"&&r.v===a))).forEach(o=>save("orders/"+o.id,{...o,dl:o.dl.map(d=>({...d,req:sub(d.req)}))}));
+  save("menu/main",{...menuDoc(),items,catOrder:cats().map(c=>c===a?b:c),things:sw().things.map(t=>({...t,links:sub(t.links)})),deals:sw().deals.map(d=>({...d,req:sub(d.req)})),mods:mods().map(g=>({...g,cats:g.cats.map(c=>c===a?b:c)}))});
+  if(section===a)section=b;render();
+}
+document.addEventListener("change",e=>{
+  const d=e.target.dataset,val=e.target.value;
+  if(!isOwner())return;
+  if(d.cname!==undefined){renameCat(d.cname,val);return}
+  if(d.mname!==undefined){const n=val.trim(),G=mods();if(!n||G.some((g,i)=>i!=d.mname&&g.n.toLowerCase()===n.toLowerCase())){alertIn("Название пустое или уже есть");render();return}G[+d.mname].n=n;setMenu({mods:G});return}
+  if(d.moname!==undefined){const[gi,j]=d.moname.split(":").map(Number),G=mods(),g=G[gi],n=val.trim(),old=g.opts[j].n;if(!n||g.opts.some((o,k)=>k!==j&&o.n.toLowerCase()===n.toLowerCase())){alertIn("Название пустое или уже есть");render();return}
+    Object.keys(g.ov).forEach(k=>{if(k.endsWith("|"+old)){g.ov[k.slice(0,-old.length)+n]=g.ov[k];delete g.ov[k]}});g.opts[j].n=n;if(g.sorted!==false)g.opts.sort((x,y)=>x.n.localeCompare(y.n,"ru"));setMenu({mods:G});return}
+  if(d.moprice!==undefined){const[gi,j]=d.moprice.split(":").map(Number),G=mods();G[gi].opts[j].p=int(val);save("menu/main",{...menuDoc(),mods:G});return}
+  if(d.ovi!==undefined){const G=mods(),g=G[+d.ovi],k=d.ovn+"|"+d.ovo;if(val.trim()==="")delete g.ov[k];else g.ov[k]=int(val);save("menu/main",{...menuDoc(),mods:G});return}
+  if(d.tname!==undefined){const n=val.trim(),T=sw().things.map(t=>({...t}));if(!n){render();return}T[+d.tname].n=n;setMenu({things:T});return}
+  if(d.vname!==undefined){const[i,j]=d.vname.split(":").map(Number),items=copyMenu(),n=val.trim();if(!n){render();return}items[i].v[j].n=n;saveMenu(items);return}
+  if(d.aname!==undefined){const n=val.trim();if(!n){render();return}setMenu({accts:accts().map(a=>a.id===d.aname?{...a,n}:a)});return}
+  if(e.target.id==="cr"){setMenu({cupRate:int(e.target.value)});return}const i=d.price;if(i===undefined)return;const items=copyMenu(),[m,j]=i.split(":");(j===undefined?items[m]:items[m].v[j]).p=int(e.target.value);save("menu/main",{...menuDoc(),items})});
 /* theme is stored with the orders, so it follows her to other devices */
 function theme(){
   let old;try{old=localStorage.getItem("kassa-theme")}catch(e){}
-  return docs["settings/theme"]?.v||old||"light";
+  return isOwner()?(docs["settings/theme"]?.v||old||"light"):(old||docs["settings/theme"]?.v||"light");
 }
 function paint(){const t=theme(),root=document.documentElement;if(root.dataset.theme!==t)root.dataset.theme=t;$("theme").textContent=t==="dark"?"☀️ Светлая":"🌙 Тёмная"}
-$("theme").addEventListener("click",()=>{save("settings/theme",{v:theme()==="dark"?"light":"dark"});paint()});
+$("theme").addEventListener("click",()=>{const v=theme()==="dark"?"light":"dark";try{localStorage.setItem("kassa-theme",v)}catch(e){}if(isOwner())save("settings/theme",{v});paint()});
 /* the viewer app may set its own theme after load; her choice wins */
 new MutationObserver(paint).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
 paint();render();
@@ -540,8 +685,9 @@ else{
   firebase.initializeApp(FIREBASE_CONFIG);
   const auth=firebase.auth();
   auth.onAuthStateChanged(u=>{
+    me=u||null;
     $("boot").hidden=true;$("login").hidden=!!u;$("app").hidden=!u;$("nav").hidden=!u;
-    if(u){connect();render()}else disconnect();
+    if(u){connect();render();paint()}else disconnect();
   });
   $("lf").addEventListener("submit",async e=>{
     e.preventDefault();const m=$("lm");m.hidden=true;
@@ -549,8 +695,8 @@ else{
     catch(err){m.textContent=loginError(err);m.hidden=false}
   });
   $("out").addEventListener("click",async()=>{
-    if(Object.keys(dirty).length){alertIn("Подожди, записи ещё сохраняются");return}
-    disconnect();docs={};try{localStorage.removeItem("kassa")}catch(e){}
+    if(Object.keys(dirty).length&&!forceOut){forceOut=true;alertIn("Не все записи сохранились ("+Object.keys(dirty).length+"). Подожди немного. Если не уходит, нажми «Выйти» ещё раз: эти записи пропадут.");setTimeout(()=>{forceOut=false},8000);return}
+    forceOut=false;disconnect();docs={};try{localStorage.removeItem("kassa")}catch(e){}
     await auth.signOut();render();
   });
 }

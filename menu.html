@@ -96,6 +96,11 @@ function dealApps(d,lines){
   }
   return apps;
 }
+const modsList=()=>(Array.isArray(cfg.mods)?cfg.mods:[]).map(g=>({...g,opts:Array.isArray(g.opts)?g.opts:[],cats:g.cats||[],items:g.items||[],not:g.not||[],ov:g.ov||{}})).filter(g=>g.n&&g.opts.length);
+const modsOf=m=>modsList().filter(g=>!g.not.includes(m.n)&&(g.cats.includes(m.cat||"Другое")||g.items.includes(m.n)));
+const modP=(g,o,name)=>{const v=g.ov[name+"|"+o.n];return Number(v==null||v===""?o.p:v)||0};
+const modKey=(m,g,o)=>"+"+m.n+"|"+g.n+"|"+o.n;
+const orderedCats=()=>{const all=[...new Set((items||[]).map(m=>m.cat||"Другое"))],o=Array.isArray(cfg.catOrder)?cfg.catOrder:[];return[...o.filter(c=>all.includes(c)),...all.filter(c=>!o.includes(c))]};
 const perText=d=>`${d.n}: −${money(d.a)}${d.per==="order"?"":" за напиток"}`;
 
 /* what the guest picked, counting only what can be bought right now */
@@ -105,6 +110,7 @@ function picked(){
     const kind=kindOf(m),gone=m.off||(cfg.noIce&&kind==="cold")||!!blockedBy(m),drink=kind!=="food",cat=m.cat||"Другое";
     if(gone)return;
     if(sel[m.n])out.push({q:sel[m.n],p:Number(m.p),drink,n:m.n,cat});
+    modsOf(m).forEach(g=>g.opts.forEach(o=>{const k=modKey(m,g,o);if(sel[k]&&!o.off)out.push({q:sel[k],p:modP(g,o,m.n),drink:false,n:"",cat:""})}));
     (m.v||[]).forEach(x=>{const k=m.n+", "+(x.g?String(x.g).toLowerCase()+" ":"")+x.n;if(!x.off&&sel[k])out.push({q:sel[k],p:Number(x.p),drink,n:m.n,cat})});
   });
   return out;
@@ -128,20 +134,21 @@ function renderBar(){
 
 function render(){
   if(!items)return;
-  const cats=[...new Set(items.map(m=>m.cat||"Другое"))];
+  const cats=orderedCats();
   $("chips").innerHTML=["",...cats].map(c=>`<button data-c="${esc(c)}" class="${section===c?"sel":""}">${esc(c||"Всё")}</button>`).join("");
   const out0=(Array.isArray(cfg.things)?cfg.things:[]).filter(t=>t&&t.off).map(t=>t.n);const out=out0;
   const banners=[cfg.noIce?"🧊 Холодных напитков сейчас нет: закончился лёд.":"",cfg.noCups?"🥤 Стаканчики закончились. Напитки только в свой стакан или кружку.":"",out.length?"🚫 Сейчас нет: "+out.join(", "):""].filter(Boolean);
   $("banners").innerHTML=banners.map(t=>`<p class="note">${esc(t)}</p>`).join("");
   const perks=[...discounts().map(d=>"🏷 "+perText(d)),...dealsList().map(d=>`🎁 ${d.n}: ${reqText(d)} — скидка ${money(d.a)}`),...(Array.isArray(cfg.notes)?cfg.notes:[])];
   $("perks").innerHTML=perks.map(t=>`<li>${esc(t)}</li>`).join("");
-  $("list").innerHTML=cats.filter(c=>!section||c===section).map(c=>`<h2>${esc(c)}</h2>`+items.filter(m=>(m.cat||"Другое")===c).map(m=>{
+  $("list").innerHTML=cats.filter(c=>!section||c===section).map(c=>`<h2>${esc(c)}</h2>`+items.filter(m=>(m.cat||"Другое")===c).sort((a,b)=>Number(a.p)-Number(b.p)||String(a.n).localeCompare(String(b.n),"ru")).map(m=>{
     const kind=kindOf(m),noIce=cfg.noIce&&kind==="cold",bl=blockedBy(m),gone=m.off||noIce||!!bl;
     return`
     <div class="dish ${gone?"off":""}">
       <div class="head"><span class="name">${esc(m.n)}</span>${gone?`<span class="tag">${m.off?"закончилось":noIce?"нет льда":"нет: "+esc(bl)}</span>`:`<span class="price">${money(m.p)}</span>${step(m.n,false)}`}</div>
       ${cfg.noCups&&kind!=="food"&&!gone?`<span class="cupnote">только со своим стаканом</span>`:""}
       ${(()=>{const vs=m.v||[],gs=[...new Set(vs.map(x=>x.g||""))];return gs.map(g=>(g?`<div class="grp">${esc(g)}</div>`:"")+vs.filter(x=>(x.g||"")===g).map(x=>{const k=m.n+", "+(x.g?String(x.g).toLowerCase()+" ":"")+x.n;return`<div class="var ${x.off?"off":""}"><span>${esc(x.n)}</span>${x.off?`<span class="tag">нет</span>`:`<span class="right"><span>${money(x.p)}</span>${gone?"":step(k,false)}</span>`}</div>`}).join("")).join("")})()}
+      ${gone?"":modsOf(m).map(g=>`<div class="grp">${esc(g.n)} <span class="mut">(добавка к цене)</span></div>`+g.opts.map(o=>`<div class="var ${o.off?"off":""}"><span>${esc(o.n)}</span>${o.off?`<span class="tag">нет</span>`:`<span class="right"><span>+${money(modP(g,o,m.n))}</span>${step(modKey(m,g,o),false)}</span>`}</div>`).join("")).join("")}
     </div>`}).join("")).join("")||`<p class="mut">Меню пока пустое.</p>`;
   renderBar();
 }
