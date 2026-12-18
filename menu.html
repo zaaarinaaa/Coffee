@@ -95,7 +95,8 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const int=v=>Math.max(0,Math.round(Number(v)||0));
 const money=n=>Number(n).toLocaleString("ru-RU")+" сом";
 const levelOf=n=>LEVELS.find(l=>n>=l[0])[1];
-let cfg={},items=null,stats=null,reviews=[],ideas=[],reacts=[],mine=[],user=null,prof=null;
+let cfg={},items=null,stats=null,reviews=[],ideas=[],reacts=[],mine=[],rawR=[],rawI=[],rawM=[],user=null,prof=null;
+const evId=()=>(cfg.event&&cfg.event.id)||"",evOK=x=>(x.ev||"")===evId();
 let view="menu",section="",cart=[],openMods={},openDesc={},sheet=false,S={},rating=0,photos=[],prevStatus={},db=null,auth=null,unsubs=[],shownClosed="";
 
 /* ---------- menu helpers ---------- */
@@ -107,12 +108,14 @@ const mods=()=>(Array.isArray(cfg.mods)?cfg.mods:[]).map(g=>({...g,opts:Array.is
 const modApplies=(g,m)=>!g.not.includes(m.n)&&(g.cats.includes(catOf(m))||g.items.includes(m.n));
 const modsFor=n=>{const m=(items||[]).find(x=>x.n===n);return m?mods().filter(g=>modApplies(g,m)&&g.opts.length):[]};
 const modPrice=(g,o,n)=>{const v=g.ov[n+"|"+o.n];return Number(v==null||v===""?o.p:v)||0};
-const blockedBy=m=>{const t=things().find(t=>t&&t.off&&(t.links||[]).some(l=>(l.t==="cat"&&l.v===catOf(m))||(l.t==="item"&&l.v===m.n)));return t?t.n:""};
+const blockedBy=m=>{const t=things().find(t=>t&&t.off&&(t.links||[]).some(l=>(l.t==="cat"&&l.v===catOf(m))||(l.t==="item"&&l.v===m.n)));if(t)return t.n;if(m.milk){const mt=things().find(t=>t&&t.off&&String(t.n).toLowerCase()==="молоко");if(mt)return mt.n}return""};
 const altFor=m=>{const t=blockedBy(m);if(!t)return[];return mods().filter(g=>modApplies(g,m)).flatMap(g=>g.opts.filter(o=>o.ub===t&&!o.off).map(o=>({g:g.n,o:o.n})))};
 const gone=m=>m.off||(!!blockedBy(m)&&!altFor(m).length);
 const cats=()=>{const all=[...new Set(items.map(catOf))],o=Array.isArray(cfg.catOrder)?cfg.catOrder:[];return[...o.filter(c=>all.includes(c)),...all.filter(c=>!o.includes(c))]};
 const ordIn=c=>{const ord=(cfg.itemOrder||{})[c];return items.filter(m=>catOf(m)===c).sort((a,b)=>{if(ord){const ia=ord.indexOf(a.n),ib=ord.indexOf(b.n);if(ia>=0&&ib>=0)return ia-ib;if(ia>=0)return-1;if(ib>=0)return 1}return Number(a.p)-Number(b.p)||String(a.n).localeCompare(String(b.n),"ru")})};
-const closed=()=>cfg.closed&&cfg.closed.on?cfg.closed:null;
+const nowHM=()=>{const n=new Date();return String(n.getHours()).padStart(2,"0")+":"+String(n.getMinutes()).padStart(2,"0")};
+const autoOff=()=>{const hm=nowHM(),s=sched().find(x=>x.type==="off"&&x.date===todayStr()&&hm>=x.from&&hm<x.to);return s?{on:true,until:s.to,reason:s.note||"Перерыв"}:null};
+const closed=()=>(cfg.closed&&cfg.closed.on?cfg.closed:null)||autoOff();
 const cupRate=()=>Number(cfg.cupRate)||0,iceRate=()=>Number(cfg.iceRate)||0;
 const dealsList=()=>(Array.isArray(cfg.deals)?cfg.deals:[]).filter(d=>d&&d.n&&Number(d.a)>0&&Array.isArray(d.req)&&d.req.length);
 const reqText=d=>d.req.map(r=>r.t==="cat"?"любой из «"+r.v+"»":r.v).join(" + ");
@@ -169,7 +172,7 @@ const sched=()=>[...(Array.isArray(cfg.schedule)?cfg.schedule:[])].sort((a,b)=>(
 const todayStr=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 function openState(){
   const c=closed();if(c)return{kind:"bad",text:"Сейчас не работаем"+(c.until?" до "+c.until:"")+(c.reason?". "+c.reason:"")};
-  const t=sched().filter(x=>x.date===todayStr());if(!t.length)return null;
+  const t=sched().filter(x=>x.date===todayStr()&&x.type!=="off");if(!t.length)return null;
   const now=new Date(),hm=String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
   if(t.some(x=>hm>=x.from&&hm<x.to))return{kind:"ok",text:"Сейчас открыто. Сегодня "+t.map(x=>x.from+"–"+x.to).join(", ")};
   const nx=t.find(x=>hm<x.from);return{kind:"warn",text:nx?"Сейчас закрыто. Откроемся в "+nx.from:"На сегодня работа закончилась"};
@@ -223,9 +226,9 @@ deals(){
   ${(cfg.notes||[]).length?`<h2>Ещё</h2>${cfg.notes.map(t=>`<div class="card">${esc(t)}</div>`).join("")}`:""}`;
 },
 time(){
-  const L=sched(),t=todayStr(),o=openState();
+  const L=sched(),t=todayStr(),o=openState(),days={};L.forEach(x=>(days[x.date]=days[x.date]||[]).push(x));
   return`<h1>График</h1>${o?`<p class="note ${o.kind==="bad"?"bad":o.kind==="ok"?"ok":""}">${esc(o.text)}</p>`:""}
-  ${L.map(x=>{const [y,m,d]=(x.date||"").split("-").map(Number),dd=new Date(y,m-1,d);return`<div class="card" ${x.date===t?'style="border-color:var(--acc)"':""}><div class="head"><b>${esc(dd.toLocaleDateString("ru-RU",{weekday:"long",day:"numeric",month:"long"}))}${x.date===t?" · сегодня":""}</b><span class="price">${esc(x.from)}–${esc(x.to)}</span></div>${x.note?`<div class="mut">${esc(x.note)}</div>`:""}</div>`}).join("")||`<p class="mut">График пока не заполнен.</p>`}`;
+  ${Object.keys(days).sort().map(k=>{const [y,mo,d]=k.split("-").map(Number),dd=new Date(y,mo-1,d);return`<div class="card" ${k===t?'style="border-color:var(--acc)"':""}><b>${esc(dd.toLocaleDateString("ru-RU",{weekday:"long",day:"numeric",month:"long"}))}${k===t?" · сегодня":""}</b>${days[k].map(x=>`<div class="head" style="margin-top:6px"><span>${x.type==="off"?"⏸ "+esc(x.note||"Не работаем"):"☕ "+esc(x.note||"Работаем")}</span><span class="price">${esc(x.from)}–${esc(x.to)}</span></div>`).join("")}</div>`}).join("")||`<p class="mut">График пока не заполнен.</p>`}`;
 },
 reviews(){return postsView("reviews")},
 ideas(){return postsView("ideas")},
@@ -290,6 +293,7 @@ function postCard(p,rev){
 /* ---------- render ---------- */
 function render(){
   if(!items)return;
+  reviews=rawR.filter(evOK);ideas=rawI.filter(evOK);mine=rawM.filter(evOK);
   $("tabs").innerHTML=TABS.map(([k,l])=>`<button data-a="goto" data-v="${k}" class="${view===k?"sel":""}">${l}</button>`).join("");
   liveBlock();
   const y=scrollY,ae=document.activeElement,aid=ae&&ae.dataset&&ae.dataset.b?ae.id:"";
@@ -392,7 +396,7 @@ async function sendOrder(){
   if(closed()){toast("Сейчас не работаем","bad");return}
   const prob=cartProblem();if(prob){toast(prob,"bad");return}
   const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6),code=String(100+Math.floor(Math.random()*900));
-  const doc={id,uid:user.uid,name:prof.name,age:prof.age||null,church:prof.church||"",items:cart.map(x=>({t:x.t,p:x.p,q:x.q,k:x.k,bt:x.bt,b:x.b,bn:x.bn,m:x.m,oc:x.oc,ic:x.ic})),total:sum()-discount(),note:(S.note||"").trim(),created:Date.now(),status:"new",code};
+  const doc={id,uid:user.uid,name:prof.name,age:prof.age||null,church:prof.church||"",items:cart.map(x=>({t:x.t,p:x.p,q:x.q,k:x.k,bt:x.bt,b:x.b,bn:x.bn,m:x.m,oc:x.oc,ic:x.ic})),total:sum()-discount(),note:(S.note||"").trim(),created:Date.now(),status:"new",code,ev:evId()};
   await db.doc("online/"+id).set(doc);
   cart=[];S.note="";sheet=false;$("ov").hidden=true;view="menu";toast("Заявка отправлена. Подойди к кассе и назови имя или код "+code,"ok");render();
 }
@@ -401,7 +405,7 @@ async function post(kind){
   const text=(S.pt||"").trim();if(!text){toast("Напиши текст","bad");return}
   const rev=kind==="reviews";if(rev&&!rating){toast("Поставь оценку звёздами","bad");return}
   const anon=!!S.an,id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-  const pub={id,text,created:Date.now(),anon,name:anon?"":prof.name,avatar:anon?"":(prof.avatar||""),reply:null,...(rev?{stars:rating,item:S.pi||"",media:photos}:{})};
+  const pub={id,ev:evId(),text,created:Date.now(),anon,name:anon?"":prof.name,avatar:anon?"":(prof.avatar||""),reply:null,...(rev?{stars:rating,item:S.pi||"",media:photos}:{})};
   const b=db.batch();
   b.set(db.doc(kind+"/"+id),pub);
   b.set(db.doc((rev?"revPriv/":"ideasPriv/")+id),{id,uid:user.uid,name:prof.name,anon,church:prof.church||""});
@@ -429,15 +433,16 @@ else{
   const bad=()=>toast("Не получается загрузить данные. Проверь интернет.","bad");
   db.doc("menu/main").onSnapshot(s=>{cfg=s.exists?s.data():{};items=Array.isArray(cfg.items)?cfg.items:SAMPLE;render()},bad);
   db.doc("stats/main").onSnapshot(s=>{stats=s.exists?s.data():null;render()},()=>{});
-  db.collection("reviews").orderBy("created","desc").limit(200).onSnapshot(s=>{reviews=s.docs.map(d=>d.data());render()},()=>{});
-  db.collection("ideas").orderBy("created","desc").limit(200).onSnapshot(s=>{ideas=s.docs.map(d=>d.data());render()},()=>{});
+  db.collection("reviews").orderBy("created","desc").limit(200).onSnapshot(s=>{rawR=s.docs.map(d=>d.data());render()},()=>{});
+  db.collection("ideas").orderBy("created","desc").limit(200).onSnapshot(s=>{rawI=s.docs.map(d=>d.data());render()},()=>{});
   db.collection("reactions").limit(3000).onSnapshot(s=>{reacts=s.docs.map(d=>d.data());if(view==="reviews"||view==="ideas")render()},()=>{});
+  let lastSig="";setInterval(()=>{const c=closed(),sig=c?c.until+"|"+c.reason:"";if(sig!==lastSig){lastSig=sig;render()}},20000);
   auth.onAuthStateChanged(u=>{
-    user=u||null;prof=null;mine=[];unsubs.forEach(f=>f());unsubs=[];
+    user=u||null;prof=null;mine=[];rawM=[];unsubs.forEach(f=>f());unsubs=[];
     if(u){
       unsubs.push(db.doc("users/"+u.uid).onSnapshot(s=>{prof=s.exists?s.data():null;render()},()=>{}));
       unsubs.push(db.collection("online").where("uid","==",u.uid).onSnapshot(s=>{
-        mine=s.docs.map(d=>d.data());
+        rawM=s.docs.map(d=>d.data());mine=rawM.filter(evOK);
         mine.forEach(x=>{if(prevStatus[x.id]&&prevStatus[x.id]!==x.status&&x.status==="ready"){S.popup={t:"Заказ №"+x.n+" готов!",m:"Можно подходить и забирать."};try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}prevStatus[x.id]=x.status});
         render();
       },()=>{}));

@@ -113,7 +113,7 @@ nav{display:flex;overflow-x:auto;scrollbar-width:none}nav button{flex:1 0 auto;w
 <script>
 /* settings of your Firebase project (not secret) */
 const FIREBASE_CONFIG={apiKey:"AIzaSyC94nIlPYoPwkD9EfreZ5_XbjIcykH0pZg",authDomain:"coffee-93cab.firebaseapp.com",projectId:"coffee-93cab",appId:"1:742733931305:web:12220bca6cf1f6f1a58d38"};
-const ext={online:[],reviews:[],ideas:[],rp:{},ip:{}};
+const ext={online:[],reviews:[],ideas:[],rp:{},ip:{},arch:[]};
 const DESC={"Эспрессо":"Маленький крепкий кофе: одна порция с насыщенным вкусом.","Американо":"Эспрессо, разбавленный горячей водой. Мягче и пьётся дольше.","Капучино":"Эспрессо с молоком и плотной молочной пеной.","Латте":"Много тёплого молока и немного эспрессо. Нежный, мягкий вкус.","Раф":"Кофе на сливках с ванильным сахаром. Сладкий и очень нежный.","Флэт уайт":"Двойной эспрессо с небольшим количеством молока. Крепче латте.","Какао":"Горячий шоколадный напиток на молоке, без кофе.","Чай":"Горячий чай, можно с лимоном.","Круассан":"Слоёная французская булочка, хрустящая снаружи.","Чизкейк":"Сливочный десерт на песочной основе."};
 const STAGES=["Не готовят","Готовят","Готов","Отдали"];
 const SAMPLE=[
@@ -169,6 +169,7 @@ function connect(){
     unsubs.push(db.collection("reviews").orderBy("created","desc").limit(300).onSnapshot(s=>{ext.reviews=s.docs.map(d=>d.data());refresh()},()=>{}));
     unsubs.push(db.collection("ideas").orderBy("created","desc").limit(300).onSnapshot(s=>{ext.ideas=s.docs.map(d=>d.data());refresh()},()=>{}));
     unsubs.push(db.collection("revPriv").limit(500).onSnapshot(s=>{ext.rp={};s.docs.forEach(d=>{ext.rp[d.id]=d.data()});refresh()},()=>{}));
+    unsubs.push(db.collection("archive").onSnapshot(s=>{ext.arch=s.docs.map(d=>d.data()).sort((a,b)=>b.end-a.end);refresh()},()=>{}));
     unsubs.push(db.collection("ideasPriv").limit(500).onSnapshot(s=>{ext.ip={};s.docs.forEach(d=>{ext.ip[d.id]=d.data()});refresh()},()=>{}));
   }
   unsubs.push(db.doc("settings/theme").onSnapshot(s=>{
@@ -190,7 +191,7 @@ const menu=()=>(menuDoc().items||SAMPLE).map(m=>{const cat=m.cat||SAMPLE.find(x=
 /* "now unavailable" switches live in the same document the public menu reads */
 const sw=()=>({iceRate:int(menuDoc().iceRate),deals:menuDoc().deals||[],ice:!!menuDoc().noIce,cups:!!menuDoc().noCups,rate:int(menuDoc().cupRate),notes:menuDoc().notes||[],things:menuDoc().things||[],discounts:menuDoc().discounts||[]});
 const hasLink=(t,ty,v)=>(t.links||[]).some(l=>l.t===ty&&l.v===v);
-const blockedBy=m=>{const t=sw().things.find(t=>t.off&&(t.links||[]).some(l=>(l.t==="cat"&&l.v===m.cat)||(l.t==="item"&&l.v===m.n)));return t?t.n:""};
+const blockedBy=m=>{const t=sw().things.find(t=>t.off&&(t.links||[]).some(l=>(l.t==="cat"&&l.v===m.cat)||(l.t==="item"&&l.v===m.n)));if(t)return t.n;if(m.milk){const mt=sw().things.find(t=>t.off&&String(t.n).toLowerCase()==="молоко");if(mt)return mt.n}return""};
 const altFor=m=>{const t=blockedBy(m);if(!t)return[];return mods().filter(g=>modApplies(g,m)).flatMap(g=>g.opts.filter(o=>o.ub===t&&!o.off).map(o=>({g:g.n,o:o.n})))};
 const unavailable=m=>m.off||(!!blockedBy(m)&&!altFor(m).length);
 const needsAlt=x=>{const m=menu().find(z=>z.n===x.bn);if(!m)return[];const a=altFor(m);return a.length&&!(x.m||[]).some(y=>a.some(z=>z.g===y.g&&z.o===y.n))?a:[]};
@@ -444,20 +445,40 @@ function acctBlock(a){
   <div class="row" style="margin-top:6px"><button class="small ${acctOpen===a.id?"sel":""}" data-a="aopen" data-v="${a.id}">Заказы (${open.length})</button>${debt?`<button class="small" data-a="asettle" data-v="${a.id}" data-k="c">${armed===AK("asettle",a.id,"c")?"Точно налом?":"Оплатили налом"}</button><button class="small" data-a="asettle" data-v="${a.id}" data-k="b">${armed===AK("asettle",a.id,"b")?"Точно безналом?":"Оплатили безналом"}</button>`:""}</div>
   ${acctOpen===a.id?`<div class="cards">${open.map(card).join("")||`<p class="mut">Открытых заказов нет.</p>`}</div>`:""}</div>`;
 }
-const closed=()=>menuDoc().closed||{on:false,until:"",reason:""};
+const manualClosed=()=>menuDoc().closed||{on:false,until:"",reason:""};
+const nowHM=()=>{const n=new Date();return String(n.getHours()).padStart(2,"0")+":"+String(n.getMinutes()).padStart(2,"0")};
+const autoOff=()=>{const hm=nowHM(),x=(menuDoc().schedule||[]).find(x=>x.type==="off"&&x.date===today()&&hm>=x.from&&hm<x.to);return x?{on:true,until:x.to,reason:x.note||"Перерыв",auto:true}:null};
+const closed=()=>manualClosed().on?manualClosed():(autoOff()||manualClosed());
+const evId=()=>(menuDoc().event&&menuDoc().event.id)||"",evOK=x=>(x.ev||"")===evId();
+let evArm=false;
 const schedule=()=>[...(menuDoc().schedule||[])].sort((a,b)=>(a.date||"").localeCompare(b.date||"")||(a.from||"").localeCompare(b.from||""));
 function pauseBlock(){
-  const c=closed();
+  const c=manualClosed();
   return`<h2>Пауза</h2><div class="card">
   <div class="line"><span>${c.on?"Сейчас не работаем":"Работаем"}</span><button class="small ${c.on?"danger sel":""}" data-a="ctog">${c.on?"Закрыто":"Открыто"}</button></div>
   ${c.on?`<div class="row" style="margin-top:6px"><input id="clu" data-cl="until" value="${esc(c.until||"")}" placeholder="До скольки: 15:30" style="width:150px"><input class="grow" id="clr" data-cl="reason" value="${esc(c.reason||"")}" placeholder="Причина (можно не писать)"></div>`:""}
   <p class="mut" style="margin-bottom:0">Когда закрыто, у гостей в меню появляется окно с этим сообщением.</p></div>`;
 }
 function scheduleBlock(){
-  const L=schedule();
+  const L=schedule(),days={};L.forEach(x=>(days[x.date]=days[x.date]||[]).push(x));
+  const dn=k=>{const[y,m,d]=k.split("-").map(Number);return new Date(y,m-1,d).toLocaleDateString("ru-RU",{weekday:"short",day:"numeric",month:"long"})};
   return`<h2>График работы</h2><div class="card">
-  ${L.map(x=>`<div class="line"><input type="date" data-sch="${x.id}:date" value="${esc(x.date)}" style="width:150px"><input type="time" data-sch="${x.id}:from" value="${esc(x.from)}"><input type="time" data-sch="${x.id}:to" value="${esc(x.to)}"><button class="danger" data-a="sdel" data-v="${x.id}" aria-label="Убрать">✕</button></div><div class="sub"><input data-sch="${x.id}:note" value="${esc(x.note||"")}" placeholder="Заметка к дню" style="width:100%"></div>`).join("")||`<p class="mut" style="margin-top:0">Графика пока нет. Добавь дни, когда работаешь, гости увидят их в меню.</p>`}
-  <div class="row" style="margin-top:8px"><input type="date" id="sd" value="${today()}" style="width:150px"><input type="time" id="sf" value="10:00"><input type="time" id="st" value="18:00"><button data-a="sadd">Добавить день</button></div></div>`;
+  <p class="mut" style="margin-top:0">Добавляй промежутки в любом порядке: «работаем» или «не работаем» с причиной. В «не работаем» гости сами увидят окно с причиной, а в «работаем» меню открыто.</p>
+  ${Object.keys(days).sort().map(k=>`<div style="margin-top:10px"><div class="line"><b>${esc(dn(k))}</b><span class="row"><button class="small" data-a="scopy" data-v="${k}">Копия на след. день</button><button class="small danger" data-a="sdelday" data-v="${k}">Убрать день</button></span></div>${days[k].map(x=>`<div class="line sub"><input type="time" data-sch="${x.id}:from" value="${esc(x.from)}"><input type="time" data-sch="${x.id}:to" value="${esc(x.to)}"><select data-sch="${x.id}:type"><option value="work" ${x.type==="off"?"":"selected"}>Работаем</option><option value="off" ${x.type==="off"?"selected":""}>Не работаем</option></select><button class="danger" data-a="sdel" data-v="${x.id}" aria-label="Убрать">✕</button></div><div class="sub"><input data-sch="${x.id}:note" value="${esc(x.note||"")}" placeholder="Причина или заметка: общение в зале" style="width:100%"></div>`).join("")}</div>`).join("")||`<p class="mut">Графика пока нет.</p>`}
+  <h3 style="margin-top:14px">Добавить промежуток</h3>
+  <div class="row"><input type="date" id="sd" value="${today()}" style="width:150px"><input type="time" id="sf" value="10:00"><input type="time" id="st" value="18:00"><select id="sty"><option value="work">Работаем</option><option value="off">Не работаем</option></select></div>
+  <div class="row" style="margin-top:6px"><input class="grow" id="sno" placeholder="Причина или заметка (по желанию)"><button class="main" data-a="sadd">Добавить</button></div></div>`;
+}
+const debtsOpen=()=>orders().filter(o=>!o.cancelled&&!o.waived&&(due(o)>0||o.owe>0));
+function eventBlock(){
+  const ev=menuDoc().event,A=ext.arch||[],bl=debtsOpen();
+  const arch=A.map(a=>`<div class="line"><span><b>${esc(a.name)}</b><br><small class="mut">${esc(a.start||"")} — ${esc(a.endDay||"")} · заказов ${a.cnt} · ${money(a.sum)} · гостей ${a.guests||0}${a.top&&a.top.length?" · хит: "+esc(a.top[0].n):""}${a.reviews?" · ★ "+a.rating+" ("+a.reviews+")":""}</small></span></div>`).join("");
+  return`<h2>Мероприятие</h2><div class="card">${ev?`<div class="line"><span><b>${esc(ev.name)}</b><br><small class="mut">с ${esc(ev.start)} · заказов сейчас ${orders().filter(o=>!o.cancelled).length}</small></span></div>
+  ${bl.length?`<p class="note bad">Закрыть пока нельзя: не оплачено или не отдана сдача (${bl.length} зак., ${money(bl.reduce((q,o)=>q+Math.max(0,due(o))+(o.owe||0),0))}). Оплати или спиши во вкладках «Долги» и «Не оплачено».</p>`:""}
+  <div class="row"><button data-a="evdl">Скачать копию файлом</button><button class="danger" data-a="evclose" ${bl.length?"disabled":""}>${evArm?"Точно: закрыть и очистить кассу":"Закрыть мероприятие"}</button></div>
+  <p class="mut" style="margin-bottom:0">При закрытии итоги сохраняются в архив, заказы стираются, у гостей статистика, уровни, отзывы и идеи начинаются с нуля. Аккаунты, меню и цены остаются.</p>`
+  :`<div class="row"><input class="grow" id="evn" placeholder="Название: Лагерь, лето 2027"><button class="main" data-a="evstart">Начать</button></div><p class="mut" style="margin-bottom:0">Пока мероприятие не начато. Начни его перед первым днём: заказы, отзывы и статистика будут относиться к нему.</p>`}
+  ${arch?`<h3>Прошлые мероприятия</h3>${arch}`:""}</div>`;
 }
 function churchBlock(){
   const L=menuDoc().churches||[];
@@ -516,7 +537,7 @@ new(){
   <div class="row" style="margin:10px 0"><span class="grow">Итого</span><span class="num">${money(t)}</span></div>
   <input id="dn" placeholder="Имя или столик (для долга обязательно)" data-f="draft.name" value="${esc(draft.name)}">
   <input id="dc" placeholder="Комментарий: без сахара, погорячее…" data-f="draft.note" value="${esc(draft.note)}" style="margin-top:8px">
-  ${(menuDoc().churches||[]).length?`<div class="row" style="margin-top:8px"><span class="mut">⛪ Церковь:</span>${menuDoc().churches.map(c=>`<button class="small ${draft.church===c?"sel":""}" data-a="dchurch" data-v="${esc(c)}">${esc(c)}</button>`).join("")}</div>`:""}
+  ${(menuDoc().churches||[]).length?`<div class="row" style="margin-top:8px"><span class="mut">⛪ Церковь:</span><button class="small ${!draft.church?"sel":""}" data-a="dchurch" data-v="">Без церкви</button>${menuDoc().churches.map(c=>`<button class="small ${draft.church===c?"sel":""}" data-a="dchurch" data-v="${esc(c)}">${esc(c)}</button>`).join("")}</div>`:""}
   <div class="row" style="margin-top:8px">${[["here","Здесь"],["away","С собой"]].map(([k,l])=>`<button data-a="to" data-v="${k}" class="${draft.to===k?"sel":""}">${l}</button>`).join("")}</div>
   ${draft.id?"":`<h2>Оплата</h2><div class="row">${[["later","Не оплачено"],["cash","Нал"],["card","Безнал"],["mix","Частями"],["debt","Долг"]].map(([k,l])=>`<button data-a="mode" data-v="${k}" class="${draft.mode===k?"sel":""}">${l}</button>`).join("")}</div>
   ${draft.mode==="debt"&&accts().length?`<div class="row" style="margin-top:8px"><span class="mut">Или на счёт:</span>${accts().map(a=>`<button class="small ${draft.acct===a.id?"sel":""}" data-a="dacct" data-v="${a.id}">🏢 ${esc(a.n)}</button>`).join("")}</div>`:""}
@@ -542,12 +563,12 @@ online(){
   ${rest.length?`<h2>Недавние</h2><div class="card">${rest.map(x=>`<div class="line"><span>${x.n?"№"+x.n:"код "+esc(x.code)} · ${esc(x.name)}</span><span class="tag ${x.status==="rejected"||x.status==="cancelled"?"bad":"ok"}">${ST[x.status]||x.status}</span></div>`).join("")}</div>`:""}`;
 },
 guests(){
-  const R=ext.reviews,avg=R.length?R.reduce((s,r)=>s+r.stars,0)/R.length:0;
+  const R=ext.reviews.filter(evOK),avg=R.length?R.reduce((s,r)=>s+r.stars,0)/R.length:0;
   const who2=(p,pr)=>`${esc(pr?pr.name:p.name||"?")}${p.anon?` <span class="tag">анонимно на сайте</span>`:""}${pr&&pr.church?` <span class="mut">⛪ ${esc(pr.church)}</span>`:""}`;
   const post=(p,k,pr)=>`<article class="card"><div class="row"><span class="grow">${who2(p,pr)}<br><span class="mut">${new Date(p.created).toLocaleString("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}${p.item?" · "+esc(p.item):""}</span></span>${p.stars?`<span class="sum">${"★".repeat(p.stars)}${"☆".repeat(5-p.stars)}</span>`:""}</div><p style="margin:6px 0;overflow-wrap:anywhere">${esc(p.text)}</p>${(p.media||[]).map(m=>`<img src="${esc(m)}" alt="" style="height:90px;border-radius:10px;margin-right:6px">`).join("")}${p.reply?`<div class="note">Ответ: ${esc(p.reply.text)}</div>`:""}<div class="row" style="margin-top:6px"><input class="grow" id="rr_${p.id}" placeholder="Ответить от кофейни" value="${esc(p.reply?p.reply.text:"")}"><button data-a="rrep" data-id="${p.id}" data-k="${k}">Ответить</button><button class="danger" data-a="rdel" data-id="${p.id}" data-k="${k}">${armed==="rdel"+p.id?"Точно?":"✕"}</button></div></article>`;
   return`<h1>Гости</h1><div class="card"><div class="line"><span>Средний рейтинг</span><span class="sum">${R.length?"★ "+avg.toFixed(1)+" ("+R.length+")":"нет оценок"}</span></div></div>
   <h2>Отзывы</h2><div class="cards">${R.map(p=>post(p,"reviews",ext.rp[p.id])).join("")||`<p class="mut">Пока нет.</p>`}</div>
-  <h2>Идеи для кофейни</h2><div class="cards">${ext.ideas.map(p=>post(p,"ideas",ext.ip[p.id])).join("")||`<p class="mut">Пока нет.</p>`}</div>`;
+  <h2>Идеи для кофейни</h2><div class="cards">${ext.ideas.filter(evOK).map(p=>post(p,"ideas",ext.ip[p.id])).join("")||`<p class="mut">Пока нет.</p>`}</div>`;
 },
 unpaid(){
   const list=orders().filter(unpaidServed);
@@ -570,11 +591,12 @@ total(){
   const d=days[t]||{c:0,b:0,s:0};
   const line=(l,v)=>`<div class="line"><span>${l}</span><span class="sum">${v}</span></div>`;
   return`<h1>Итоги за сегодня</h1>
-  <div class="card">${line("Получено налом",money(d.c))}${line("Получено безналом",money(d.b))}${line("Всего получено",money(d.c+d.b))}${d.s?line("Сдачу вернула переводом (уже учтено)",money(d.s)):""}${line("Рейтинг отзывов",ext.reviews.length?"★ "+(ext.reviews.reduce((s,r)=>s+r.stars,0)/ext.reviews.length).toFixed(1)+" ("+ext.reviews.length+")":"нет")}${line("Чужая сдача в кассе (я должна)",money(all.reduce((s,o)=>s+(o.owe||0),0)))}</div>
+  <div class="card">${line("Получено налом",money(d.c))}${line("Получено безналом",money(d.b))}${line("Всего получено",money(d.c+d.b))}${d.s?line("Сдачу вернула переводом (уже учтено)",money(d.s)):""}${line("Рейтинг отзывов",ext.reviews.filter(evOK).length?"★ "+(ext.reviews.filter(evOK).reduce((s,r)=>s+r.stars,0)/ext.reviews.filter(evOK).length).toFixed(1)+" ("+ext.reviews.filter(evOK).length+")":"нет")}${line("Чужая сдача в кассе (я должна)",money(all.reduce((s,o)=>s+(o.owe||0),0)))}</div>
   <div class="card">${line("Заказов",mine.length)}${line("Сумма заказов",money(mine.reduce((s,o)=>s+total(o),0)))}${line("Не оплачено (без долгов)",money(all.filter(o=>!o.debt&&due(o)>0).reduce((s,o)=>s+due(o),0)))}${line("Долги за все дни",money(all.filter(o=>o.debt&&due(o)>0).reduce((s,o)=>s+due(o),0)))}${line("из них организации",money(all.filter(o=>o.debt&&acctOf(o)&&due(o)>0).reduce((s,o)=>s+due(o),0)))}</div>
   <h2>Что заказывали</h2><div class="card">${Object.entries(sold).sort((a,b)=>b[1]-a[1]).map(([n,q])=>line(esc(n),q)).join("")||`<span class="mut">Пока ничего.</span>`}</div>
   <h2>Другие дни</h2><div class="card">${Object.keys(days).filter(k=>k!==t).sort().reverse().map(k=>`<div class="line"><span>${k.slice(8)}.${k.slice(5,7)}<br><small class="mut">нал ${days[k].c} · безнал ${days[k].b}</small></span>${purgeButton(k,"Удалить")}</div>`).join("")||`<span class="mut">Пока нет.</span>`}</div>
   <h2>Очистить историю</h2><div class="card"><p class="mut" style="margin-top:0">Удаляется навсегда. Долги, неоплаченные заказы и невыданная сдача остаются.</p><div class="row">${purgeButton(t,"Удалить сегодня")}${purgeButton("all","Очистить всё")}</div></div>
+  ${eventBlock()}
   <h2>Начать с нуля</h2><div class="card"><p class="mut" style="margin-top:0">Удаляет вообще все заказы, в том числе долги, неоплаченные и сдачу. Меню, цены, добавки, график и названия счетов остаются.</p>${armed==="wipe2"?`<button class="danger" data-a="wipe2">Последний раз: удалить всё навсегда</button>`:`<button class="danger" data-a="wipe">${armed==="wipe"?"Точно стереть всё?":"Стереть вообще всё"}</button>`}</div>`;
 },
 menu(){
@@ -586,7 +608,7 @@ menu(){
   ${cats().map((c,ci)=>`<div class="hrow"><input class="h2in" data-cname="${esc(c)}" value="${esc(c)}" aria-label="Название раздела">${(menuDoc().itemOrder||{})[c]?`<button class="small" data-a="ireset" data-v="${esc(c)}">По цене</button>`:""}<button class="small" data-a="catup" data-v="${ci}" aria-label="Выше">↑</button><button class="small" data-a="catdown" data-v="${ci}" aria-label="Ниже">↓</button></div><div class="card">${eachIn(c,(m,i)=>`<div class="line"><span><input data-iname="${i}" value="${esc(m.n)}" aria-label="Название" style="width:100%"></span><button class="small ${m.off?"danger sel":""}" data-a="off" data-v="${i}">${m.off?"Нет":"Есть"}</button>${price(i,m.p,m.n)}${del("m"+i,`data-a="mdel" data-v="${i}"`)}</div>
   ${m.v.map((x,j)=>`<div class="line sub"><span>${x.g?`<span class="mut">${esc(x.g)}: </span>`:""}<input data-vname="${i}:${j}" value="${esc(x.n)}" aria-label="Название" style="width:100%"></span>${price(i+":"+j,x.p,m.n+" "+x.n)}${del("v"+i+":"+j,`data-a="vdel" data-v="${i}" data-j="${j}"`)}</div>`).join("")}
   <div class="sub"><input data-idesc="${i}" value="${esc(descOf(m))}" placeholder="Что это? Описание для гостей" style="width:100%"></div>
-  ${varFor===i?`<div class="sub"><div class="row"><input id="vg" placeholder="Группа: сироп" style="width:140px"><input class="grow" id="vn" placeholder="карамель"></div><div class="row" style="margin-top:6px"><input id="vp" inputmode="numeric" placeholder="Цена" style="width:90px"><button class="main" data-a="vadd" data-v="${i}">Добавить</button>${[...new Set(menu().flatMap(y=>y.v.map(x=>x.g).filter(Boolean)))].map(g=>`<button class="small" data-a="vgrp" data-v="${esc(g)}">${esc(g)}</button>`).join("")}</div></div>`:`<div class="row sub"><button class="small" data-a="vopen" data-v="${i}">+ вариант</button><button class="small" data-a="kind" data-v="${i}">${KINDS[m.kind]}</button><button class="small" data-a="iup" data-v="${i}" aria-label="Выше">↑</button><button class="small" data-a="idown" data-v="${i}" aria-label="Ниже">↓</button></div>`}`).join("")}</div>`).join("")}
+  ${varFor===i?`<div class="sub"><div class="row"><input id="vg" placeholder="Группа: сироп" style="width:140px"><input class="grow" id="vn" placeholder="карамель"></div><div class="row" style="margin-top:6px"><input id="vp" inputmode="numeric" placeholder="Цена" style="width:90px"><button class="main" data-a="vadd" data-v="${i}">Добавить</button>${[...new Set(menu().flatMap(y=>y.v.map(x=>x.g).filter(Boolean)))].map(g=>`<button class="small" data-a="vgrp" data-v="${esc(g)}">${esc(g)}</button>`).join("")}</div></div>`:`<div class="row sub"><button class="small" data-a="vopen" data-v="${i}">+ вариант</button><button class="small" data-a="kind" data-v="${i}">${KINDS[m.kind]}</button><button class="small ${m.milk?"sel":""}" data-a="milk" data-v="${i}">${m.milk?"🥛 с молоком":"без молока"}</button><button class="small" data-a="iup" data-v="${i}" aria-label="Выше">↑</button><button class="small" data-a="idown" data-v="${i}" aria-label="Ниже">↓</button></div>`}`).join("")}</div>`).join("")}
   <h2>Новая позиция</h2>
   <div class="card">
   <label>Раздел<input id="nc" placeholder="Например, Сладкое" value="${esc(newCat)}"></label>
@@ -666,8 +688,25 @@ document.addEventListener("click",e=>{
   else if(a==="ic"){const x=draft.items[v];x.ic=Math.max(0,Math.min(x.q,int(x.ic)+Number(el.dataset.d)));if(x.ic>0&&!draft.irate)draft.irate=sw().iceRate}
   else if(a==="wipe"){armed="wipe2";render();return}
   else if(a==="wipe2"){const paths=orders().map(o=>"orders/"+o.id);paths.forEach(p=>{delete docs[p];dirty[p]=(dirty[p]||0)+1});keep();payId=null;alertIn("Удалено заказов: "+paths.length);render();paths.forEach(p=>push(p));return}
-  else if(a==="ctog")return setMenu({closed:{...closed(),on:!closed().on}});
-  else if(a==="sadd"){const date=$("sd").value,from=$("sf").value,to=$("st").value;if(!date||!from||!to){alertIn("Выбери дату и время");return}return setMenu({schedule:[...(menuDoc().schedule||[]),{id:Date.now().toString(36),date,from,to,note:""}]})}
+  else if(a==="ctog")return setMenu({closed:{...manualClosed(),on:!manualClosed().on}});
+  else if(a==="sadd"){const date=$("sd").value,from=$("sf").value,to=$("st").value;if(!date||!from||!to){alertIn("Выбери дату и время");return}if(to<=from){alertIn("Конец должен быть позже начала");return}return setMenu({schedule:[...(menuDoc().schedule||[]),{id:Date.now().toString(36)+Math.random().toString(36).slice(2,4),date,from,to,type:$("sty").value,note:$("sno").value.trim()}]})}
+  else if(a==="evstart"){const n=($("evn").value||"").trim()||"Мероприятие";return setMenu({event:{id:Date.now().toString(36),name:n,start:today()}})}
+  else if(a==="evdl"){const ev=menuDoc().event||{};const blob=new Blob([JSON.stringify({event:ev,orders:orders(),reviews:ext.reviews.filter(evOK),ideas:ext.ideas.filter(evOK)},null,1)],{type:"application/json"}),u=URL.createObjectURL(blob),l=document.createElement("a");l.href=u;l.download="kassa-"+(ev.name||"event")+".json";document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),3000);return}
+  else if(a==="evclose"){
+    const ev=menuDoc().event;if(!ev)return;if(debtsOpen().length){alertIn("Есть долги или неоплаченное");return}
+    if(!evArm){evArm=true;render();return}evArm=false;if(!db){alertIn("Нет связи с сервером, архив не сохранить");render();return}
+    const all=orders().filter(o=>!o.cancelled),qty={},ch={},g={},R=ext.reviews.filter(evOK);
+    all.forEach(o=>{o.items.forEach(i=>{const n=baseName(i.t);qty[n]=(qty[n]||0)+i.q});if(o.church){const c=ch[o.church]||(ch[o.church]={n:o.church,cnt:0,sum:0});c.cnt++;c.sum+=total(o)}if(o.uid)g[o.uid]=1});
+    const sm={id:ev.id,name:ev.name,start:ev.start,endDay:today(),end:Date.now(),cnt:all.length,sum:all.reduce((q,o)=>q+total(o),0),guests:Object.keys(g).length,top:Object.entries(qty).sort((x,y)=>y[1]-x[1]).slice(0,10).map(([n,q])=>({n,q})),churches:Object.values(ch),rating:R.length?+(R.reduce((q,r)=>q+r.stars,0)/R.length).toFixed(2):0,reviews:R.length};
+    db.doc("archive/"+ev.id).set(sm).then(()=>{
+      const paths=orders().map(o=>"orders/"+o.id);paths.forEach(p=>{delete docs[p];dirty[p]=(dirty[p]||0)+1});
+      ext.online.forEach(x=>db.doc("online/"+x.id).delete().catch(()=>{}));ext.online=[];
+      ext.reviews.filter(x=>!x.ev).forEach(x=>db.doc("reviews/"+x.id).update({ev:ev.id}).catch(()=>{}));
+      ext.ideas.filter(x=>!x.ev).forEach(x=>db.doc("ideas/"+x.id).update({ev:ev.id}).catch(()=>{}));
+      paths.forEach(p=>push(p));const nd={...menuDoc()};delete nd.event;save("menu/main",nd);keep();payId=null;queueStats();render();alertIn("Мероприятие закрыто, итоги в архиве");
+    }).catch(()=>{alertIn("Не удалось сохранить архив, касса не очищена");render()});return}
+  else if(a==="sdelday")return setMenu({schedule:(menuDoc().schedule||[]).filter(x=>x.date!==v)})
+  else if(a==="scopy"){const[y,mo,d]=v.split("-").map(Number),nx=new Date(y,mo-1,d+1),nd=nx.getFullYear()+"-"+String(nx.getMonth()+1).padStart(2,"0")+"-"+String(nx.getDate()).padStart(2,"0"),L=menuDoc().schedule||[];return setMenu({schedule:[...L.filter(x=>x.date!==nd),...L.filter(x=>x.date===v).map(x=>({...x,id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),date:nd}))]})}
   else if(a==="sdel")return setMenu({schedule:(menuDoc().schedule||[]).filter(x=>x.id!==v)})
   else if(a==="oacc"){
     const od=ext.online.find(x=>x.id===el.dataset.id);if(!od||od.status!=="new")return;
@@ -756,6 +795,7 @@ document.addEventListener("click",e=>{
   else if(a==="adddeal"){const n=$("dln").value.trim(),x=$("dla").value.trim();if(!n||!/^\d+$/.test(x)||!int(x)||dealPick.length<2){alertIn("Напиши название, сумму скидки и выбери минимум две позиции");return}const req=dealPick;dealPick=[];$("dln").value="";$("dla").value="";return setMenu({deals:[...sw().deals,{n,a:int(x),req}]})}
   else if(a==="deldeal")return setMenu({deals:sw().deals.filter((_,i)=>i!=v)});
   else if(a==="dcount"){const x=(draft.ds||[]).find(y=>y.n===el.dataset.n);if(x)x.c=Math.max(1,Math.min(Math.max(1,drinks(draft)),int(x.c??1)+Number(v)))}
+  else if(a==="milk"){const items=copyMenu();items[v].milk=!items[v].milk;const d={...menuDoc(),items};if(items[v].milk&&!(d.things||[]).some(t=>String(t.n).toLowerCase()==="молоко"))d.things=[...(d.things||[]),{n:"молоко",off:false,links:[]}];save("menu/main",d);return render()}
   else if(a==="kind"){const items=copyMenu(),k=items[v].kind;items[v].kind=k==="hot"?"cold":k==="cold"?"food":"hot";return saveMenu(items)}
   else if(a==="sw")return setMenu({[v]:!menuDoc()[v]});
   else if(a==="adel"){const items=copyMenu();items.forEach(m=>{m.v=m.v.filter(x=>x.n!==v)});return saveMenu(items)}
@@ -795,7 +835,7 @@ function renameCat(a,b){
 document.addEventListener("change",e=>{
   const d=e.target.dataset,val=e.target.value;
   if(!isOwner())return;
-  if(d.cl!==undefined){save("menu/main",{...menuDoc(),closed:{...closed(),[d.cl]:val.trim()}});return}
+  if(d.cl!==undefined){save("menu/main",{...menuDoc(),closed:{...manualClosed(),[d.cl]:val.trim()}});return}
   if(d.sch!==undefined){const[id,f]=d.sch.split(":");save("menu/main",{...menuDoc(),schedule:(menuDoc().schedule||[]).map(x=>x.id===id?{...x,[f]:val}:x)});render();return}
   if(d.cname!==undefined){renameCat(d.cname,val);return}
   if(d.iname!==undefined){renameItem(+d.iname,val);return}
@@ -843,5 +883,6 @@ else{
   });
 }
 setInterval(()=>{if(tab==="orders"||tab==="debts")refresh()},30000);
+let lastSig="";setInterval(()=>{const c=closed(),sig=c.on?c.until+"|"+c.reason:"";if(sig!==lastSig){lastSig=sig;refresh()}},20000);
 </script>
 </body></html>
