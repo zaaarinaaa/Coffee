@@ -450,7 +450,7 @@ const nowHM=()=>{const n=new Date();return String(n.getHours()).padStart(2,"0")+
 const autoOff=()=>{const hm=nowHM(),x=(menuDoc().schedule||[]).find(x=>x.type==="off"&&x.date===today()&&hm>=x.from&&hm<x.to);return x?{on:true,until:x.to,reason:x.note||"Перерыв",auto:true}:null};
 const closed=()=>manualClosed().on?manualClosed():(autoOff()||manualClosed());
 const evId=()=>(menuDoc().event&&menuDoc().event.id)||"",evOK=x=>(x.ev||"")===evId();
-let evArm=false;
+let evArm=false,evArm2=false,evOpen="",evDelArm="";
 const schedule=()=>[...(menuDoc().schedule||[])].sort((a,b)=>(a.date||"").localeCompare(b.date||"")||(a.from||"").localeCompare(b.from||""));
 function pauseBlock(){
   const c=manualClosed();
@@ -472,10 +472,16 @@ function scheduleBlock(){
 const debtsOpen=()=>orders().filter(o=>!o.cancelled&&!o.waived&&(due(o)>0||o.owe>0));
 function eventBlock(){
   const ev=menuDoc().event,A=ext.arch||[],bl=debtsOpen();
-  const arch=A.map(a=>`<div class="line"><span><b>${esc(a.name)}</b><br><small class="mut">${esc(a.start||"")} — ${esc(a.endDay||"")} · заказов ${a.cnt} · ${money(a.sum)} · гостей ${a.guests||0}${a.top&&a.top.length?" · хит: "+esc(a.top[0].n):""}${a.reviews?" · ★ "+a.rating+" ("+a.reviews+")":""}</small></span></div>`).join("");
+  const dt=t=>new Date(t).toLocaleString("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+  const arch=A.map(a=>`<div class="card" style="margin-top:8px"><div class="line"><span><b>${esc(a.name)}</b><br><small class="mut">${esc(a.start||"")} — ${esc(a.endDay||"")} · заказов ${a.cnt} · ${money(a.sum)} · гостей ${a.guests||0}${a.top&&a.top.length?" · хит: "+esc(a.top[0].n):""}${a.reviews?" · ★ "+a.rating+" ("+a.reviews+")":""}</small></span><span class="row"><button class="small" data-a="evopen" data-v="${a.id}">${evOpen===a.id?"Свернуть":"Открыть"}</button><button class="small danger" data-a="evdel" data-v="${a.id}">${evDelArm===a.id?"Точно удалить?":"Удалить"}</button></span></div>
+  ${evOpen===a.id?`<h3>Что заказывали</h3>${(a.top||[]).map(x=>`<div class="line"><span>${esc(x.n)}</span><b>${x.q}</b></div>`).join("")||"<p class='mut'>Нет данных</p>"}
+  ${(a.churches||[]).length?`<h3>Церкви</h3>${a.churches.map(x=>`<div class="line"><span>${esc(x.n)} · ${x.cnt} зак.</span><b>${money(x.sum)}</b></div>`).join("")}`:""}
+  ${(a.spenders||[]).length?`<h3>Больше всех потратили</h3>${a.spenders.map((x,k)=>`<div class="line"><span>${k+1}. ${esc(x.n||"?")} · ${x.cnt} зак.</span><b>${money(x.sum)}</b></div>`).join("")}`:""}
+  ${(a.orders||[]).length?`<h3>Все заказы (${a.orders.length})</h3><div style="max-height:260px;overflow:auto">${a.orders.map(o=>`<div class="line"><span><small class="mut">${o.n?"№"+o.n+" · ":""}${dt(o.t)}${o.w?" · "+esc(o.w):""}${o.c?" · ⛪ "+esc(o.c):""}</small><br>${esc(o.i)}</span><b>${money(o.s)}</b></div>`).join("")}</div>`:`<p class="mut">Список заказов в этом архиве не сохранён.</p>`}`:""}</div>`).join("");
   return`<h2>Мероприятие</h2><div class="card">${ev?`<div class="line"><span><b>${esc(ev.name)}</b><br><small class="mut">с ${esc(ev.start)} · заказов сейчас ${orders().filter(o=>!o.cancelled).length}</small></span></div>
   ${bl.length?`<p class="note bad">Закрыть пока нельзя: не оплачено или не отдана сдача (${bl.length} зак., ${money(bl.reduce((q,o)=>q+Math.max(0,due(o))+(o.owe||0),0))}). Оплати или спиши во вкладках «Долги» и «Не оплачено».</p>`:""}
   <div class="row"><button data-a="evdl">Скачать копию файлом</button><button class="danger" data-a="evclose" ${bl.length?"disabled":""}>${evArm?"Точно: закрыть и очистить кассу":"Закрыть мероприятие"}</button></div>
+  <div class="row" style="margin-top:8px"><button class="danger" data-a="evwipe">${evArm2?"Точно стереть без архива?":"Стереть мероприятие (без архива)"}</button></div>
   <p class="mut" style="margin-bottom:0">При закрытии итоги сохраняются в архив, заказы стираются, у гостей статистика, уровни, отзывы и идеи начинаются с нуля. Аккаунты, меню и цены остаются.</p>`
   :`<div class="row"><input class="grow" id="evn" placeholder="Название: Лагерь, лето 2027"><button class="main" data-a="evstart">Начать</button></div><p class="mut" style="margin-bottom:0">Пока мероприятие не начато. Начни его перед первым днём: заказы, отзывы и статистика будут относиться к нему.</p>`}
   ${arch?`<h3>Прошлые мероприятия</h3>${arch}`:""}</div>`;
@@ -691,13 +697,20 @@ document.addEventListener("click",e=>{
   else if(a==="ctog")return setMenu({closed:{...manualClosed(),on:!manualClosed().on}});
   else if(a==="sadd"){const date=$("sd").value,from=$("sf").value,to=$("st").value;if(!date||!from||!to){alertIn("Выбери дату и время");return}if(to<=from){alertIn("Конец должен быть позже начала");return}return setMenu({schedule:[...(menuDoc().schedule||[]),{id:Date.now().toString(36)+Math.random().toString(36).slice(2,4),date,from,to,type:$("sty").value,note:$("sno").value.trim()}]})}
   else if(a==="evstart"){const n=($("evn").value||"").trim()||"Мероприятие";return setMenu({event:{id:Date.now().toString(36),name:n,start:today()}})}
+  else if(a==="evopen"){evOpen=evOpen===v?"":v;return render()}
+  else if(a==="evdel"){if(evDelArm!==v){evDelArm=v;return render()}evDelArm="";if(evOpen===v)evOpen="";if(db)db.doc("archive/"+v).delete().catch(()=>alertIn("Не удалось удалить"));ext.arch=ext.arch.filter(x=>x.id!==v);return render()}
+  else if(a==="evwipe"){
+    const ev=menuDoc().event;if(!ev)return;if(!evArm2){evArm2=true;render();return}evArm2=false;
+    const paths=orders().map(o=>"orders/"+o.id);paths.forEach(p=>{delete docs[p];dirty[p]=(dirty[p]||0)+1});
+    if(db){ext.online.forEach(x=>db.doc("online/"+x.id).delete().catch(()=>{}));ext.reviews.filter(x=>!x.ev).forEach(x=>db.doc("reviews/"+x.id).update({ev:ev.id}).catch(()=>{}));ext.ideas.filter(x=>!x.ev).forEach(x=>db.doc("ideas/"+x.id).update({ev:ev.id}).catch(()=>{}))}ext.online=[];
+    paths.forEach(p=>push(p));const nd={...menuDoc()};delete nd.event;save("menu/main",nd);keep();payId=null;queueStats();render();alertIn("Мероприятие стёрто без архива");return}
   else if(a==="evdl"){const ev=menuDoc().event||{};const blob=new Blob([JSON.stringify({event:ev,orders:orders(),reviews:ext.reviews.filter(evOK),ideas:ext.ideas.filter(evOK)},null,1)],{type:"application/json"}),u=URL.createObjectURL(blob),l=document.createElement("a");l.href=u;l.download="kassa-"+(ev.name||"event")+".json";document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),3000);return}
   else if(a==="evclose"){
     const ev=menuDoc().event;if(!ev)return;if(debtsOpen().length){alertIn("Есть долги или неоплаченное");return}
     if(!evArm){evArm=true;render();return}evArm=false;if(!db){alertIn("Нет связи с сервером, архив не сохранить");render();return}
     const all=orders().filter(o=>!o.cancelled),qty={},ch={},g={},R=ext.reviews.filter(evOK);
     all.forEach(o=>{o.items.forEach(i=>{const n=baseName(i.t);qty[n]=(qty[n]||0)+i.q});if(o.church){const c=ch[o.church]||(ch[o.church]={n:o.church,cnt:0,sum:0});c.cnt++;c.sum+=total(o)}if(o.uid)g[o.uid]=1});
-    const sm={id:ev.id,name:ev.name,start:ev.start,endDay:today(),end:Date.now(),cnt:all.length,sum:all.reduce((q,o)=>q+total(o),0),guests:Object.keys(g).length,top:Object.entries(qty).sort((x,y)=>y[1]-x[1]).slice(0,10).map(([n,q])=>({n,q})),churches:Object.values(ch),rating:R.length?+(R.reduce((q,r)=>q+r.stars,0)/R.length).toFixed(2):0,reviews:R.length};
+    const sm={id:ev.id,name:ev.name,start:ev.start,endDay:today(),end:Date.now(),cnt:all.length,sum:all.reduce((q,o)=>q+total(o),0),guests:Object.keys(g).length,top:Object.entries(qty).sort((x,y)=>y[1]-x[1]).slice(0,10).map(([n,q])=>({n,q})),churches:Object.values(ch),orders:all.slice().reverse().slice(0,2500).map(o=>({n:o.n,t:o.created,s:total(o),c:o.church||"",w:o.name||"",i:o.items.map(x=>x.t+" ×"+x.q).join(", ")})),spenders:Object.values(all.filter(o=>o.uid).reduce((q,o)=>{const u=q[o.uid]||(q[o.uid]={n:o.name,sum:0,cnt:0});u.sum+=total(o);u.cnt++;return q},{})).sort((x,y)=>y.sum-x.sum).slice(0,10),rating:R.length?+(R.reduce((q,r)=>q+r.stars,0)/R.length).toFixed(2):0,reviews:R.length};
     db.doc("archive/"+ev.id).set(sm).then(()=>{
       const paths=orders().map(o=>"orders/"+o.id);paths.forEach(p=>{delete docs[p];dirty[p]=(dirty[p]||0)+1});
       ext.online.forEach(x=>db.doc("online/"+x.id).delete().catch(()=>{}));ext.online=[];
