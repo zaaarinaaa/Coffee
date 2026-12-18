@@ -55,6 +55,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .grp{font-size:13px;font-weight:600;color:var(--mut);margin-top:8px}
 .stp{display:inline-flex;align-items:center;gap:6px}
 .bar .stp button{min-width:32px;min-height:32px;padding:0}
+.chosen{margin:0 0 8px;padding-left:18px;font-size:14px;max-height:30vh;overflow:auto}
 .deal{color:var(--acc);font-weight:600;font-size:14px;margin-top:6px}
 @media (min-width:900px){main{max-width:760px}}
 </style></head><body>
@@ -109,9 +110,9 @@ function picked(){
   (items||[]).forEach(m=>{
     const kind=kindOf(m),gone=m.off||(cfg.noIce&&kind==="cold")||!!blockedBy(m),drink=kind!=="food",cat=m.cat||"Другое";
     if(gone)return;
-    if(sel[m.n])out.push({q:sel[m.n],p:Number(m.p),drink,n:m.n,cat});
-    modsOf(m).forEach(g=>g.opts.forEach(o=>{const k=modKey(m,g,o);if(sel[k]&&!o.off)out.push({q:sel[k],p:modP(g,o,m.n),drink:false,n:"",cat:""})}));
-    (m.v||[]).forEach(x=>{const k=m.n+", "+(x.g?String(x.g).toLowerCase()+" ":"")+x.n;if(!x.off&&sel[k])out.push({q:sel[k],p:Number(x.p),drink,n:m.n,cat})});
+    if(sel[m.n])out.push({q:sel[m.n],p:Number(m.p),drink,n:m.n,cat,label:m.n,m});
+    modsOf(m).forEach(g=>g.opts.forEach(o=>{const k=modKey(m,g,o);if(sel[k]&&!o.off)out.push({q:sel[k],p:modP(g,o,m.n),drink:false,n:"",cat:"",label:m.n+": "+g.n.toLowerCase()+" "+o.n,extra:true})}));
+    (m.v||[]).forEach(x=>{const k=m.n+", "+(x.g?String(x.g).toLowerCase()+" ":"")+x.n;if(!x.off&&sel[k])out.push({label:m.n+", "+(x.g?String(x.g).toLowerCase()+" ":"")+x.n,m,q:sel[k],p:Number(x.p),drink,n:m.n,cat})});
   });
   return out;
 }
@@ -129,6 +130,8 @@ function renderBar(){
   $("bar").innerHTML=`${ds.length?`<div class="row">${ds.map((d,i)=>`<button class="chip ${chosen[i]?"sel":""}" data-dc="${i}">🏷 ${esc(perText(d))}</button>${chosen[i]&&d.per!=="order"&&dq>0?`<span class="stp"><button data-dn="${i}" data-d="-1" aria-label="Меньше">−</button><b>${n(i)}</b><button data-dn="${i}" data-d="1" aria-label="Больше">+</button></span>`:""}`).join("")}</div>`:""}
   ${dl.map(x=>`<div class="deal">🎁 Акция «${esc(x.d.n)}»${x.k>1?" ×"+x.k:""}: −${money(Number(x.d.a)*x.k)}</div>`).join("")}
   ${empty?`<div class="mut" style="margin-bottom:6px">Скидка за напиток считается, когда выбран хотя бы один напиток.</div>`:""}
+  <ul class="chosen">${lines.map(l=>`<li>${l.extra?"+ ":""}${esc(l.label)}${l.q>1?" × "+l.q:""} <span class="mut">${money(l.q*l.p)}</span></li>`).join("")}</ul>
+  ${(()=>{const seen=new Set(),out=[];lines.filter(l=>!l.extra&&l.m).forEach(l=>{if(seen.has(l.m.n))return;seen.add(l.m.n);const gs=modsOf(l.m);if(gs.length)out.push(esc(l.m.n)+": "+gs.map(g=>esc(g.n)+" ("+g.opts.filter(o=>!o.off).map(o=>esc(o.n)+" +"+modP(g,o,l.m.n)).join(", ")+")").join("; "))});return out.length?`<div class="mut" style="margin-bottom:6px">Можно добавить: ${out.join(" · ")}</div>`:""})()}
   <div class="barrow"><span>Выбрано: ${count}${disc?` · скидка −${money(disc)}`:""}</span><span class="total">${money(sum-disc)}</span><button id="clear" type="button">Очистить</button></div>`;
 }
 
