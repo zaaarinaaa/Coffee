@@ -150,7 +150,8 @@ const discount=()=>Math.min(sum(),cupN()*cupRate()+iceN()*iceRate()+dealLines().
 const needsAlt=x=>{const m=items.find(z=>z.n===x.bn);if(!m)return[];const a=altFor(m);return a.length&&!x.m.some(y=>a.some(z=>z.g===y.g&&z.o===y.n))?a:[]};
 const cartProblem=()=>{
   if(!cart.length)return"Корзина пустая";
-  const na=cart.find(x=>needsAlt(x).length);if(na)return"«"+na.bn+"»: обычного нет, выбери "+needsAlt(na).map(a=>a.o).join(" или ");
+  const gn=cart.find(x=>{const it=items.find(z=>z.n===x.bn);return !it||gone(it)});if(gn)return"«"+gn.bn+"» сейчас нет. Убери из корзины, чтобы отправить заказ";
+  const na=cart.find(x=>needsAlt(x).length);if(na){const it=items.find(z=>z.n===na.bn),bm=it&&String(blockedBy(it)).toLowerCase()==="молоко";return"«"+na.bn+"»: "+(bm?"обычного молока нет, выбери ":"обычного нет, выбери ")+needsAlt(na).map(a=>a.o).join(" или ")}
   if(cfg.noIce&&cart.some(x=>x.k==="cold"&&x.ic<x.q))return"Льда нет: у холодного напитка отметь «Свой лёд» или убери его";
   if(cfg.noCups&&cupN()<drinkN())return"Стаканчиков нет: у каждого напитка отметь «Свой стакан» или убери его";
   return"";
@@ -179,19 +180,26 @@ function openState(){
 }
 
 /* ---------- views ---------- */
-const TABS=[["menu","Меню"],["deals","Акции и условия"],["time","График"],["reviews","Отзывы"],["ideas","Идеи"],["stats","Статистика"],["me","Профиль"]];
+const TABS=[["menu","Меню"],["orders","Заказы"],["deals","Акции и условия"],["time","График"],["reviews","Отзывы"],["ideas","Идеи"],["stats","Статистика"],["me","Профиль"]];
+const SG=["⏳ Не готовят","🔥 Готовят","✅ Готов","🎉 Отдали"];
+function orderCard(x){
+  const hasV=Array.isArray(x.view),L=hasV?x.view:(x.items||[]).map(i=>({t:i.t,q:i.q,s:0,m:(i.m||[]).map(z=>z.n),oc:i.oc,ic:i.ic}));
+  const head=x.status==="new"?`🕓 Заявка <b>${esc(x.code)}</b> отправлена. Подойди к кассе и назови имя или этот код.`
+   :x.status==="accepted"?`☕ Заказ <b>№${x.n}</b> принят и готовится.`
+   :x.status==="ready"?`✅ Заказ <b>№${x.n}</b> полностью готов. Можно забирать!`
+   :x.status==="done"?`🎉 Заказ <b>№${x.n}</b> выдан. Приятного!`
+   :`✖ Заявка <b>${esc(x.code)}</b> ${x.status==="rejected"?"отклонена кассой":"отменена"}.`;
+  const live=["accepted","ready"].includes(x.status),ready=L.filter(i=>(i.s||0)>=2).length;
+  const prog=hasV&&live&&L.length>1&&x.status!=="ready"?`<div class="mut">Готово позиций: ${ready} из ${L.length}</div>`:"";
+  const pay=["accepted","ready","done"].includes(x.status)&&x.due>0?(x.debt?`<p class="note" style="margin:8px 0 0">📒 Записано в долг: <b>${money(x.due)}</b></p>`:`<p class="note bad" style="margin:8px 0 0">💳 К оплате: <b>${money(x.due)}</b>. Оплати на кассе.</p>`):"";
+  const rows=L.map(i=>`<div class="head" style="margin-top:6px"><span>${esc(i.t)}${(i.m||[]).length?` <span class="mut">(${i.m.map(esc).join(", ")})</span>`:""}${i.oc?` <span class="mut">· свой стакан ${i.oc}</span>`:""}${i.ic?` <span class="mut">· свой лёд ${i.ic}</span>`:""} × ${i.q}</span>${hasV&&live||hasV&&x.status==="done"?`<span class="tag ${(i.s||0)>=2?"ok":""}">${SG[Math.min(3,i.s||0)]}</span>`:""}</div>`).join("");
+  return`<div class="note ${["ready","accepted","done"].includes(x.status)?"ok":x.status==="new"?"":"bad"}">${head}${prog}<div style="margin-top:4px">${rows}</div><div style="margin-top:6px"><b>${money(x.total||0)}</b> <span class="mut">· ${new Date(x.created).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}</span></div>${pay}</div>`;
+}
 function liveBlock(){
   let h="";const o=openState();
   if(o)h+=`<p class="note ${o.kind==="bad"?"bad":o.kind==="ok"?"ok":""}">${o.kind==="bad"?"⏸":"🕒"} ${esc(o.text)}</p>`;
-  const cut=Date.now()-3*3600*1000,lines=x=>(x.items||[]).map(i=>esc(i.t)+((i.m||[]).length?" ("+i.m.map(z=>esc(z.n)).join(", ")+")":"")+" × "+i.q).join("<br>");
-  mine.filter(x=>["new","accepted","ready"].includes(x.status)||x.created>cut).sort((a,b)=>b.created-a.created).forEach(x=>{
-    const head=x.status==="new"?`🕓 Заявка <b>${esc(x.code)}</b> отправлена. Подойди к кассе и назови имя или этот код.`
-     :x.status==="accepted"?`☕ Заказ <b>№${x.n}</b> принят и готовится.`
-     :x.status==="ready"?`✅ Заказ <b>№${x.n}</b> готов. Можно забирать!`
-     :x.status==="done"?`🎉 Заказ <b>№${x.n}</b> выдан. Приятного!`
-     :`✖ Заявка <b>${esc(x.code)}</b> ${x.status==="rejected"?"отклонена кассой":"отменена"}.`;
-    h+=`<div class="note ${x.status==="ready"||x.status==="accepted"||x.status==="done"?"ok":x.status==="new"?"":"bad"}">${head}<div class="mut" style="margin-top:4px">${lines(x)}<br><b>${money(x.total||0)}</b></div></div>`;
-  });
+  const cut=Date.now()-3*3600*1000;
+  if(view!=="orders")mine.filter(x=>["new","accepted","ready"].includes(x.status)||x.created>cut).sort((a,b)=>b.created-a.created).forEach(x=>{h+=orderCard(x)});
   $("live").innerHTML=h;
 }
 function dishCard(m){
@@ -200,7 +208,7 @@ function dishCard(m){
   if(m.off)tags.push(`<span class="tag">закончилось</span>`);
   else if(g)tags.push(`<span class="tag">нет: ${esc(bl)}</span>`);
   else{
-    if(bl)tags.push(`<span class="tag warn">нет: ${esc(bl)}. Есть на: ${esc(alt.map(a=>a.o).join(", "))}</span>`);
+    if(bl)tags.push(`<span class="tag warn">${String(bl).toLowerCase()==="молоко"?"обычного молока нет, только на альтернативном: ":"нет: "+esc(bl)+". Есть на: "}${esc(alt.map(a=>a.o).join(", "))}</span>`);
     if(cold&&cfg.noIce)tags.push(`<span class="tag warn">нет льда, только со своим</span>`);
     if(drink&&cfg.noCups)tags.push(`<span class="tag warn">только в свой стакан</span>`);
   }
@@ -234,6 +242,11 @@ time(){
   return`<h1>График</h1>${o?`<p class="note ${o.kind==="bad"?"bad":o.kind==="ok"?"ok":""}">${esc(o.text)}</p>`:""}
   ${Object.keys(days).sort().map(k=>{const [y,mo,d]=k.split("-").map(Number),dd=new Date(y,mo-1,d);return`<div class="card" ${k===t?'style="border-color:var(--acc)"':""}><b>${esc(dd.toLocaleDateString("ru-RU",{weekday:"long",day:"numeric",month:"long"}))}${k===t?" · сегодня":""}</b>${days[k].map(x=>`<div class="head" style="margin-top:6px"><span>${x.type==="off"?"⏸ "+esc(x.note||"Не работаем"):"☕ "+esc(x.note||"Работаем")}</span><span class="price">${esc(x.from)}–${esc(x.to)}</span></div>`).join("")}</div>`}).join("")||`<p class="mut">График пока не заполнен.</p>`}`;
 },
+orders(){
+    if(!user)return`<h1>Заказы</h1><div class="card">Войди, чтобы видеть свои заказы. <p><button class="main" data-a="goto" data-v="me">Войти</button></p></div>`;
+    const L=[...mine].sort((a,b)=>b.created-a.created);
+    return`<h1>Мои заказы</h1><p class="mut">Тут виден каждый выбор. Если кассир что-то поправит, изменения появятся здесь, а по каждой позиции видно, на каком она этапе.</p>${L.map(orderCard).join("")||`<p class="mut">Заказов пока нет.</p>`}`;
+  },
 reviews(){return postsView("reviews")},
 ideas(){return postsView("ideas")},
 stats(){
@@ -298,7 +311,7 @@ function postCard(p,rev){
 function render(){
   if(!items)return;
   reviews=rawR.filter(evOK);ideas=rawI.filter(evOK);mine=rawM.filter(evOK);
-  $("tabs").innerHTML=TABS.map(([k,l])=>`<button data-a="goto" data-v="${k}" class="${view===k?"sel":""}">${l}</button>`).join("");
+  $("tabs").innerHTML=TABS.map(([k,l])=>`<button data-a="goto" data-v="${k}" class="${view===k?"sel":""}">${l}${k==="orders"&&mine.filter(x=>["new","accepted","ready"].includes(x.status)).length?" · "+mine.filter(x=>["new","accepted","ready"].includes(x.status)).length:""}</button>`).join("");
   liveBlock();
   const y=scrollY,ae=document.activeElement,aid=ae&&ae.dataset&&ae.dataset.b?ae.id:"";
   $("view").innerHTML=views[view]();
@@ -402,7 +415,7 @@ async function sendOrder(){
   const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6),code=String(100+Math.floor(Math.random()*900));
   const doc={id,uid:user.uid,name:prof.name,age:prof.age||null,church:prof.church||"",items:cart.map(x=>({t:x.t,p:x.p,q:x.q,k:x.k,bt:x.bt,b:x.b,bn:x.bn,m:x.m,oc:x.oc,ic:x.ic})),total:sum()-discount(),note:(S.note||"").trim(),created:Date.now(),status:"new",code,ev:evId()};
   await db.doc("online/"+id).set(doc);
-  cart=[];S.note="";sheet=false;$("ov").hidden=true;view="menu";scrollTo(0,0);toast("Заявка отправлена. Подойди к кассе и назови имя или код "+code,"ok");render();
+  cart=[];S.note="";sheet=false;$("ov").hidden=true;view="orders";scrollTo(0,0);toast("Заявка отправлена. Подойди к кассе и назови имя или код "+code,"ok");render();
 }
 async function post(kind){
   if(!user||!prof)return;
