@@ -89,6 +89,12 @@ nav{display:flex;overflow-x:auto;scrollbar-width:none}nav button{flex:1 0 auto;w
  .split .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;align-items:start}
 }
+#cartbar{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom,0px));z-index:6;padding:6px max(16px,env(safe-area-inset-right,0px)) 6px max(16px,env(safe-area-inset-left,0px))}
+#cartbar button{width:100%;display:flex;justify-content:space-between;gap:10px;background:var(--acc);border-color:var(--acc);color:var(--on);font-size:15px;padding:12px 14px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+#cartbar button span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cartbar[hidden]{display:none}
+@media (min-width:900px){#cartbar{display:none!important}}
+@media (max-width:899px){#app[data-tab="new"] main,main:has(.cart){padding-bottom:170px}}
 </style></head><body>
 <p id="boot" class="mut" style="text-align:center;padding:60px 16px">Загрузка…</p>
 <section id="login" class="login" hidden>
@@ -632,6 +638,9 @@ function render(){
   const keepVals={};["xn","xp","nn","np","nc","vn","vp","vg","nt","thn","dsn","dsa","dln","dla","mgn","mon","mop","acn","chn","stm"].forEach(i=>{if($(i))keepVals[i]=$(i).value});
   const ws=scrollY,cartEl=document.querySelector(".cart"),cs=cartEl?cartEl.scrollTop:0;
   $("view").innerHTML=views[tab]();
+  {let cb=$("cartbar");if(!cb){cb=document.createElement("div");cb.id="cartbar";document.body.appendChild(cb)}
+   const cnt=draft.items.reduce((q,x)=>q+x.q,0);
+   if(tab==="new"&&cnt){cb.hidden=false;cb.innerHTML=`<button data-a="gocart"><span>🛒 В заказе: <b>${cnt}</b></span><span>${draft.items.slice(-1)[0].t} · <b>${money(total(draft))}</b> ›</span></button>`}else cb.hidden=true}
   for(const i in keepVals)if($(i))$(i).value=keepVals[i];
   const c2=document.querySelector(".cart");if(c2&&cs)c2.scrollTop=cs;
   if(scrollY!==ws)scrollTo(0,ws);
@@ -678,7 +687,7 @@ document.addEventListener("click",e=>{
   const el=e.target.closest("[data-a]");if(!el)return;
   const a=el.dataset.a,v=el.dataset.v,o=docs["orders/"+el.dataset.id];
   msg="";
-  const STAFF_OK=["chg","tab","filter","section","add","swap","mod","oc","custom","more","less","mode","to","clear","submit","stage","lnext","lprev","lsplit","repeat","pay","pclose","pdebt","pacct","dacct","dchurch","oacc","orej","q","psave","dtoggle","dcount"];
+  const STAFF_OK=["gocart","chg","tab","filter","section","add","swap","mod","oc","custom","more","less","mode","to","clear","submit","stage","lnext","lprev","lsplit","repeat","pay","pclose","pdebt","pacct","dacct","dchurch","oacc","orej","q","psave","dtoggle","dcount"];
   if(!isOwner()&&!STAFF_OK.includes(a))return;
   if(!isOwner()&&a==="tab"&&!STAFF_TABS.includes(v))return;
   const NEWK=["mgdel","model","adelacct","asettle"];
@@ -810,6 +819,7 @@ document.addEventListener("click",e=>{
   else if(a==="adddeal"){const n=$("dln").value.trim(),x=$("dla").value.trim();if(!n||!/^\d+$/.test(x)||!int(x)||dealPick.length<2){alertIn("Напиши название, сумму скидки и выбери минимум две позиции");return}const req=dealPick;dealPick=[];$("dln").value="";$("dla").value="";return setMenu({deals:[...sw().deals,{n,a:int(x),req}]})}
   else if(a==="deldeal")return setMenu({deals:sw().deals.filter((_,i)=>i!=v)});
   else if(a==="dcount"){const x=(draft.ds||[]).find(y=>y.n===el.dataset.n);if(x)x.c=Math.max(1,Math.min(Math.max(1,drinks(draft)),int(x.c??1)+Number(v)))}
+  else if(a==="gocart"){const c=document.querySelector(".cart");if(c)c.scrollIntoView({behavior:"smooth",block:"start"});return}
   else if(a==="mt"){mtab=v;return render()}
   else if(a==="mc"){mcat=v;return render()}
   else if(a==="milk"){const items=copyMenu();items[v].milk=!items[v].milk;const d={...menuDoc(),items};if(items[v].milk&&!(d.things||[]).some(t=>String(t.n).toLowerCase()==="молоко"))d.things=[...(d.things||[]),{n:"молоко",off:false,links:[]}];save("menu/main",d);return render()}
