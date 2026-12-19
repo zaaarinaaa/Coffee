@@ -88,14 +88,14 @@ const FIREBASE_CONFIG={apiKey:"AIzaSyC94nIlPYoPwkD9EfreZ5_XbjIcykH0pZg",authDoma
 const OWNER_EMAIL="kassa@gmail.com";
 const SAMPLE=[["Кофе","Эспрессо",100],["Кофе","Американо",120],["Кофе","Капучино",170],["Кофе","Латте",180],["Кофе","Раф",220],["Кофе","Флэт уайт",200],["Не кофе","Какао",180],["Не кофе","Чай",100],["Сладкое","Круассан",150],["Сладкое","Чизкейк",250]].map(([cat,n,p])=>({cat,n,p,v:[]}));
 const DESC={"Эспрессо":"Маленький крепкий кофе: одна порция с насыщенным вкусом.","Американо":"Эспрессо, разбавленный горячей водой. Мягче и пьётся дольше.","Капучино":"Эспрессо с молоком и плотной молочной пеной.","Латте":"Много тёплого молока и немного эспрессо. Нежный, мягкий вкус.","Раф":"Кофе на сливках с ванильным сахаром. Сладкий и очень нежный.","Флэт уайт":"Двойной эспрессо с небольшим количеством молока. Крепче латте.","Какао":"Горячий шоколадный напиток на молоке, без кофе.","Чай":"Горячий чай, можно с лимоном.","Круассан":"Слоёная французская булочка, хрустящая снаружи.","Чизкейк":"Сливочный десерт на песочной основе."};
-const REACT=["👍","❤️","😂","🔥"];
+const REACT=["👍","❤️","😂","🔥"],EMO=["👍","❤️","😂","🔥","😍","🥰","😮","😢","😡","👏","🙏","🎉","💯","✨","☕","🍰","🥐","🍫","🧋","🍪","🌟","😋","🤩","😎","🤔","😴","🙌","💪","🤗","😅","😭","💔","🥳","👌","🫶","🌈","🍓","🍋","🥛","🧊"];
 const LEVELS=[[25,"👑 VIP клиент"],[10,"💖 Любимый"],[3,"☕ Постоянный"],[0,"🌱 Новичок"]];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const int=v=>Math.max(0,Math.round(Number(v)||0));
 const money=n=>Number(n).toLocaleString("ru-RU")+" сом";
 const levelOf=n=>LEVELS.find(l=>n>=l[0])[1];
-let cfg={},items=null,stats=null,reviews=[],ideas=[],reacts=[],mine=[],rawR=[],rawI=[],rawM=[],user=null,prof=null;
+let cfg={},items=null,stats=null,reviews=[],ideas=[],reacts=[],mine=[],rawR=[],rawI=[],rawM=[],rawC=[],comments=[],mineP={},openCm={},rxOpen={},delArm="",user=null,prof=null;
 const evId=()=>(cfg.event&&cfg.event.id)||"",evOK=x=>(x.ev||"")===evId();
 let view="menu",section="",cart=[],openMods={},openDesc={},sheet=false,S={},rating=0,photos=[],prevStatus={},db=null,auth=null,unsubs=[],shownClosed="";
 
@@ -260,12 +260,12 @@ orders(){
 reviews(){return postsView("reviews")},
 ideas(){return postsView("ideas")},
 stats(){
-  const avg=reviews.length?reviews.reduce((s,r)=>s+r.stars,0)/reviews.length:0;
+  const RT=ratingInfo(),avg=RT.avg;
   if(!stats)return`<h1>Статистика</h1><p class="mut">Пока нет данных. Она появится после первых заказов.</p>`;
   const bar=(l,v,max,extra)=>`<div><span style="min-width:96px">${esc(l)}</span><i style="width:${Math.max(3,Math.round(v/Math.max(1,max)*60))}%"></i><span>${extra||v}</span></div>`;
   const mx=a=>Math.max(1,...a.map(x=>x.cnt));
   return`<h1>Статистика</h1>
-  <div class="card"><div class="head"><b>Рейтинг кофейни</b><span>${reviews.length?stars(avg)+" "+avg.toFixed(1)+" · "+reviews.length:"отзывов нет"}</span></div>${stats.hit?`<div style="margin-top:6px">🔥 Хит продаж: <b>${esc(stats.hit)}</b> (${stats.hitQty})</div>`:""}</div>
+  <div class="card"><div class="head"><b>Рейтинг кофейни</b><span>${RT.n?stars(avg)+" "+avg.toFixed(1)+" · "+RT.n:"отзывов нет"}</span></div>${stats.hit?`<div style="margin-top:6px">🔥 Хит продаж: <b>${esc(stats.hit)}</b> (${stats.hitQty})</div>`:""}</div>
   <h2>Кто больше всех потратил</h2><div class="card">${(stats.top||[]).map((u,i)=>`<div class="lead"><b>${i+1}</b><span>${esc(u.n)}<br><span class="mut">${levelOf(u.cnt)} · заказов ${u.cnt}</span></span><b>${money(u.sum)}</b></div>`).join("")||`<span class="mut">Пока никого.</span>`}</div>
   <h2>Из каких церквей покупают</h2><div class="card bars">${(stats.churches||[]).map(c=>bar(c.n,c.cnt,mx(stats.churches),c.cnt+" зак. · "+money(c.sum))).join("")||`<span class="mut">Нет данных.</span>`}</div>
   <h2>В какое время чаще заказывают</h2><div class="card bars">${(stats.parts||[]).map(p=>bar(p.n,p.cnt,mx(stats.parts),p.cnt+(p.top?" · чаще: "+esc(p.top):""))).join("")||`<span class="mut">Нет данных.</span>`}</div>
@@ -295,32 +295,43 @@ function profileView(){
   <h2>История заказов</h2>${mine.filter(x=>x.status!=="new"&&x.status!=="rejected").sort((a,b)=>b.created-a.created).map(x=>`<div class="card"><div class="head"><b>${x.n?"№"+x.n:"Заявка "+esc(x.code)}</b><span class="mut">${dt(x.created)}</span></div><div>${x.items.map(i=>esc(i.t)+" × "+i.q).join("<br>")}</div><div class="head" style="margin-top:6px"><span class="tag ${x.status==="cancelled"?"":"ok"}">${{accepted:"готовится",ready:"готов",done:"выдан",cancelled:"отменён"}[x.status]||x.status}</span><b>${money(x.total||0)}</b></div></div>`).join("")||`<p class="mut">Пока пусто.</p>`}`;
 }
 function postsView(kind){
-  const rev=kind==="reviews",list=rev?reviews:ideas,avg=reviews.length?reviews.reduce((s,r)=>s+r.stars,0)/reviews.length:0;
+  const rev=kind==="reviews",list=rev?reviews:ideas,RT=ratingInfo(),avg=RT.avg;
   const can=user&&prof&&!isAdmin();
   return`<h1>${rev?"Отзывы":"Идеи для кофейни"}</h1>
-  ${rev?`<div class="card"><div class="head"><b>Общий рейтинг</b><span>${reviews.length?stars(avg)+" <b>"+avg.toFixed(1)+"</b> · "+reviews.length:"пока без оценок"}</span></div></div>`:`<p class="mut">Что улучшить, что добавить? Пиши, мы читаем.</p>`}
+  ${rev?`<div class="card"><div class="head"><b>Общий рейтинг</b><span>${RT.n?stars(avg)+" <b>"+avg.toFixed(1)+"</b> · "+RT.n:"пока без оценок"}</span></div></div>`:`<p class="mut">Что улучшить, что добавить? Пиши, мы читаем.</p>`}
   <div class="card">${can?`${rev?`<div class="stars">${[1,2,3,4,5].map(n=>`<button type="button" data-a="star" data-v="${n}" aria-label="${n}">${n<=rating?"★":"☆"}</button>`).join("")}</div>`:""}
   <textarea id="pt" data-b="pt" placeholder="${rev?"Твой отзыв":"Твоя идея"}">${esc(S.pt||"")}</textarea>
-  ${rev?`<label>К чему отзыв<select id="pi" data-b="pi"><option value="">Без привязки</option>${(items||[]).map(m=>`<option ${S.pi===m.n?"selected":""}>${esc(m.n)}</option>`).join("")}</select></label><label>Фото (до 2)<input id="phf" type="file" accept="image/*" multiple></label><div class="ph">${photos.map(p=>`<img src="${p}" alt="">`).join("")}</div>
+  ${rev?`<label>К чему отзыв<select id="pi" data-b="pi"><option value="">Без привязки</option>${(items||[]).map(m=>`<option ${S.pi===m.n?"selected":""}>${esc(m.n)}</option>`).join("")}</select></label><label>Фото (до 2)<input id="phf" type="file" accept="image/*" multiple></label><div class="ph">${photos.map((p,i)=>`<span style="position:relative;display:inline-block"><img src="${p}" alt=""><button type="button" data-a="phdel" data-v="${i}" aria-label="Убрать фото" style="position:absolute;top:4px;right:4px;min-height:0;padding:2px 8px;border-radius:99px;background:var(--bad);color:#fff;border-color:var(--bad)">✕</button></span>`).join("")}</div>
   <p class="mut" style="margin:4px 0">Видео прикрепить нельзя: сайт хранит только небольшие фото.</p>`:""}
   <label style="display:flex;gap:8px;align-items:center;color:var(--fg)"><input type="checkbox" id="an" data-bc="an" ${S.an?"checked":""} style="width:auto;min-height:0"> Оставить анонимно (имя на сайте скрыто)</label>
   <p><button class="main" data-a="${rev?"postrev":"postidea"}">Отправить</button></p>`
   :`<p style="margin:0">${user?"Заполни профиль в разделе «Профиль».":"Чтобы писать, <button class='lnk' data-a='goto' data-v='me'>войди или зарегистрируйся</button>."}</p>`}</div>
-  ${list.map(p=>postCard(p,rev)).join("")||`<p class="mut">Пока ничего нет. Будь первым!</p>`}`;
+  <div class="row" style="margin:6px 0"><button data-a="refpost">${loading?"Обновляю…":"↻ Обновить"}</button></div>${loadErr?`<p class="note bad">${esc(loadErr)}</p>`:""}
+  ${list.map(p=>postCard(p,rev)).join("")||`<p class="mut">${loading?"Загружаю…":"Пока ничего нет. Будь первым!"}</p>`}
+  ${(rev?hasMoreR:hasMoreI)&&list.length?`<p><button data-a="morepost">Показать ещё</button></p>`:""}`;
+}
+function cmtHtml(c){
+  return`<div style="margin-top:8px;padding-left:10px;border-left:2px solid var(--line)"><div class="mut"><b style="color:var(--fg)">${c.anon?"Аноним":esc(c.name||"Гость")}</b> · ${dt(c.created)}${mineP[c.id]?` <button class="lnk" data-a="cdel" data-v="${c.id}">${delArm==="c"+c.id?"Точно удалить?":"Удалить"}</button>`:""}</div><div style="overflow-wrap:anywhere">${esc(c.text)}</div></div>`;
 }
 function postCard(p,rev){
-  const rx=reacts.filter(r=>r.rid===p.id),mineRx=user&&rx.find(r=>r.uid===user.uid);
+  const rx=reacts.filter(r=>r.rid===p.id),mineRx=user&&rx.find(r=>r.uid===user.uid),cs=comments.filter(c=>c.rid===p.id),opn=!!openCm[p.id];
+  const shown=[...new Set([...REACT,...rx.map(r=>r.e)])];
   return`<div class="card"><div class="row">${p.anon?`<span class="ava">?</span>`:ava(p.avatar,p.name)}<div style="flex:1;min-width:0"><b>${p.anon?"Аноним":esc(p.name||"Гость")}</b><br><span class="mut">${dt(p.created)}${p.item?" · "+esc(p.item):""}</span></div>${rev?stars(p.stars):""}</div>
   <p style="margin:8px 0 0;overflow-wrap:anywhere">${esc(p.text)}</p>
   ${(p.media||[]).length?`<div class="ph">${p.media.map(m=>`<img src="${esc(m)}" alt="Фото">`).join("")}</div>`:""}
-  <div class="row rx" style="margin-top:8px">${REACT.map(e=>{const n=rx.filter(r=>r.e===e).length;return`<button class="${mineRx&&mineRx.e===e?"sel":""}" data-a="react" data-v="${p.id}" data-e="${e}">${e}${n?" "+n:""}</button>`}).join("")}</div>
-  ${p.reply?`<div class="reply"><b>Кофейня:</b> ${esc(p.reply.text)}</div>`:""}</div>`;
+  <div class="row rx" style="margin-top:8px">${shown.map(e=>{const n=rx.filter(r=>r.e===e).length;return`<button class="${mineRx&&mineRx.e===e?"sel":""}" data-a="react" data-v="${p.id}" data-e="${e}">${e}${n?" "+n:""}</button>`}).join("")}<button data-a="rxmore" data-v="${p.id}" aria-label="Другая реакция">＋</button></div>
+  ${rxOpen[p.id]?`<div class="row rx" style="margin-top:6px">${EMO.map(e=>`<button data-a="react" data-v="${p.id}" data-e="${e}">${e}</button>`).join("")}</div>`:""}
+  ${p.reply?`<div class="reply"><b>Кофейня:</b> ${esc(p.reply.text)}</div>`:""}
+  <div class="row" style="margin-top:8px"><button class="lnk" data-a="cmtog" data-v="${p.id}">💬 Комментарии${cs.length?" ("+cs.length+")":""} ${opn?"▴":"▾"}</button>${mineP[p.id]?`<button class="lnk" data-a="pdel" data-v="${p.id}" data-k="${rev?"reviews":"ideas"}">${delArm==="p"+p.id?"Точно удалить?":"Удалить мой"}</button>`:""}</div>
+  ${opn?`${cs.map(cmtHtml).join("")}${user&&prof&&!isAdmin()?`<div style="margin-top:8px"><input id="cm_${p.id}" data-b="cm_${p.id}" placeholder="Твой комментарий" value="${esc(S["cm_"+p.id]||"")}"><label style="display:flex;gap:8px;align-items:center;color:var(--fg);margin:6px 0"><input type="checkbox" data-bc="can_${p.id}" ${S["can_"+p.id]?"checked":""} style="width:auto;min-height:0"> Анонимно</label><button data-a="cmsend" data-v="${p.id}">Отправить</button></div>`:`<p class="mut">Чтобы комментировать, войди.</p>`}`:""}</div>`;
 }
 
 /* ---------- render ---------- */
 function render(){
   if(!items)return;
-  reviews=rawR.filter(evOK);ideas=rawI.filter(evOK);mine=rawM.filter(evOK);
+  if((view==="reviews"||view==="ideas")&&!loading&&Date.now()-loadedAt>COOL)setTimeout(()=>loadPosts(false),0);
+  if(view==="stats"&&Date.now()-statsAt>COOL)getStats();
+  const vis=x=>!x.hidden&&!x.gdel;reviews=rawR.filter(evOK).filter(vis);ideas=rawI.filter(evOK).filter(vis);mine=rawM.filter(evOK);const okP={};reviews.concat(ideas).forEach(p=>okP[p.id]=1);comments=rawC.filter(vis).filter(c=>okP[c.rid]);
   $("tabs").innerHTML=TABS.map(([k,l])=>`<button data-a="goto" data-v="${k}" class="${view===k?"sel":""}">${l}${k==="orders"&&mine.filter(x=>["new","accepted","ready"].includes(x.status)).length?" · "+mine.filter(x=>["new","accepted","ready"].includes(x.status)).length:""}</button>`).join("");
   liveBlock();
   const y=scrollY,ae=document.activeElement,aid=ae&&ae.dataset&&ae.dataset.b?ae.id:"";
@@ -388,7 +399,15 @@ document.addEventListener("click",e=>{
   else if(a==="co"){const x=cart[v],f=el.dataset.f;x[f]=Math.max(0,Math.min(x.q,x[f]+Number(el.dataset.d)));render()}
   else if(a==="star"){rating=+v;render()}
   else if(a==="mode"){S.mode=v;render()}
-  else if(a==="react")guard(()=>react(v,el.dataset.e));
+  else if(a==="react"){rxOpen[v]=false;guard(()=>react(v,el.dataset.e))}
+  else if(a==="refpost"){loadPosts(true,false)}
+  else if(a==="morepost"){loadedAt=0;loadPosts(true,true)}
+  else if(a==="rxmore"){rxOpen[v]=!rxOpen[v];render()}
+  else if(a==="cmtog"){openCm[v]=!openCm[v];render()}
+  else if(a==="phdel"){photos.splice(+v,1);render()}
+  else if(a==="cmsend")guard(()=>sendCmt(v));
+  else if(a==="pdel"){if(delArm!=="p"+v){delArm="p"+v;render();return}delArm="";guard(()=>delMine(el.dataset.k,v))}
+  else if(a==="cdel"){if(delArm!=="c"+v){delArm="c"+v;render();return}delArm="";guard(()=>delMine("comments",v))}
   else if(a==="login")guard(async()=>{await auth.signInWithEmailAndPassword((S.em||"").trim(),S.pw||"");S.pw=""});
   else if(a==="register")guard(register);
   else if(a==="logout")guard(async()=>{await auth.signOut();S={};view="menu"});
@@ -437,12 +456,46 @@ async function post(kind){
   b.set(db.doc(kind+"/"+id),pub);
   b.set(db.doc((rev?"revPriv/":"ideasPriv/")+id),{id,uid:user.uid,name:prof.name,anon,church:prof.church||""});
   await b.commit();
+  (rev?rawR:rawI).unshift({...pub,_loc:1});mineP[id]=1;
   S.pt="";S.pi="";S.an=false;rating=0;photos=[];toast("Спасибо! Отправлено","ok");render();
+}
+const ratingInfo=()=>stats&&stats.rating&&stats.rating.n?{avg:stats.rating.avg,n:stats.rating.n}:{avg:reviews.length?reviews.reduce((s,r)=>s+r.stars,0)/reviews.length:0,n:reviews.length};
+/* ---------- загрузка по требованию (экономим чтения) ---------- */
+const PG=20,COOL=120000;let loadedAt=0,loading=false,hasMoreR=true,hasMoreI=true,statsAt=0,loadErr="";
+const uniq=(a,b)=>{const o={};a.concat(b).forEach(x=>o[x.id||x.rid+"_"+x.uid]=x);return Object.values(o)};
+async function getStats(){statsAt=Date.now();try{const s=await db.doc("stats/main").get();stats=s.exists?s.data():null;render()}catch(e){}}
+async function fetchIn(coll,field,ids){const out=[];for(let i=0;i<ids.length;i+=10){const s=await db.collection(coll).where(field,"in",ids.slice(i,i+10)).get();s.docs.forEach(d=>out.push(d.data()))}return out}
+async function loadPosts(force,more){
+  if(loading||!db)return;if(!force&&Date.now()-loadedAt<COOL)return;
+  loading=true;loadedAt=Date.now();loadErr="";const rev=view==="reviews",kind=rev?"reviews":"ideas",raw=rev?rawR:rawI;
+  try{
+    let q=db.collection(kind).orderBy("created","desc");if(more&&raw.length)q=q.startAfter(raw[raw.length-1].created);
+    const s=await q.limit(PG).get(),arr=s.docs.map(d=>d.data());
+    const next=more?uniq(raw,arr):uniq(arr,raw.filter(x=>x._loc));next.sort((a,b)=>b.created-a.created);
+    if(rev){rawR=next;hasMoreR=arr.length===PG}else{rawI=next;hasMoreI=arr.length===PG}
+    const ids=next.map(x=>x.id);
+    const [cm,rx]=await Promise.all([fetchIn("comments","rid",ids),fetchIn("reactions","rid",ids)]);
+    rawC=uniq(rawC.filter(c=>!ids.includes(c.rid)),cm);reacts=reacts.filter(r=>!ids.includes(r.rid)).concat(rx);
+  }catch(e){loadErr=e&&e.code==="resource-exhausted"?"Сегодня слишком много запросов. Попробуй позже.":"Не получилось обновить. Проверь интернет."}
+  loading=false;render();
+}
+async function delMine(k,id){
+  await db.doc(k+"/"+id).update({gdel:true});
+  const l=k==="reviews"?rawR:k==="ideas"?rawI:rawC,x=l.find(z=>z.id===id);if(x)x.gdel=true;toast("Удалено","ok");render();
+}
+async function sendCmt(rid){
+  if(!user||!prof)return;const text=(S["cm_"+rid]||"").trim();if(!text){toast("Напиши комментарий","bad");return}
+  const anon=!!S["can_"+rid],id=Date.now().toString(36)+Math.random().toString(36).slice(2,6),p=rawR.concat(rawI).find(x=>x.id===rid);
+  const b=db.batch();
+  b.set(db.doc("comments/"+id),{id,rid,ev:p?p.ev||"":evId(),text,created:Date.now(),anon,name:anon?"":prof.name});
+  b.set(db.doc("revPriv/"+id),{id,uid:user.uid,name:prof.name,anon,church:prof.church||"",c:true});
+  await b.commit();rawC.push({id,rid,ev:p?p.ev||"":evId(),text,created:Date.now(),anon,name:anon?"":prof.name});S["cm_"+rid]="";mineP[id]=1;openCm[rid]=true;toast("Комментарий отправлен","ok");render();
 }
 async function react(rid,e){
   if(!user||!prof){toast("Войди, чтобы ставить реакции","bad");return}
   const ref=db.doc("reactions/"+rid+"_"+user.uid),m1=reacts.find(r=>r.rid===rid&&r.uid===user.uid);
-  if(m1&&m1.e===e)await ref.delete();else await ref.set({rid,uid:user.uid,e});
+  reacts=reacts.filter(r=>!(r.rid===rid&&r.uid===user.uid));
+  if(m1&&m1.e===e){render();await ref.delete()}else{reacts.push({rid,uid:user.uid,e});render();await ref.set({rid,uid:user.uid,e})}
 }
 
 /* ---------- theme ---------- */
@@ -459,14 +512,12 @@ else{
   db=firebase.firestore();auth=firebase.auth();
   const bad=()=>toast("Не получается загрузить данные. Проверь интернет.","bad");
   db.doc("menu/main").onSnapshot(s=>{cfg=s.exists?s.data():{};items=Array.isArray(cfg.items)?cfg.items:SAMPLE;render()},bad);
-  db.doc("stats/main").onSnapshot(s=>{stats=s.exists?s.data():null;render()},()=>{});
-  db.collection("reviews").orderBy("created","desc").limit(200).onSnapshot(s=>{rawR=s.docs.map(d=>d.data());render()},()=>{});
-  db.collection("ideas").orderBy("created","desc").limit(200).onSnapshot(s=>{rawI=s.docs.map(d=>d.data());render()},()=>{});
-  db.collection("reactions").limit(3000).onSnapshot(s=>{reacts=s.docs.map(d=>d.data());if(view==="reviews"||view==="ideas")render()},()=>{});
+  getStats();
   let lastSig="";setInterval(()=>{const c=closed(),sig=c?c.until+"|"+c.reason:"";if(sig!==lastSig){lastSig=sig;render()}},20000);
   auth.onAuthStateChanged(u=>{
-    user=u||null;prof=null;mine=[];rawM=[];unsubs.forEach(f=>f());unsubs=[];
+    user=u||null;prof=null;mine=[];rawM=[];mineP={};unsubs.forEach(f=>f());unsubs=[];
     if(u){
+      ["revPriv","ideasPriv"].forEach(c=>db.collection(c).where("uid","==",u.uid).get().then(s=>{s.docs.forEach(d=>{mineP[d.id]=1});render()}).catch(()=>{}));
       unsubs.push(db.doc("users/"+u.uid).onSnapshot(s=>{prof=s.exists?s.data():null;render()},()=>{}));
       unsubs.push(db.collection("online").where("uid","==",u.uid).onSnapshot(s=>{
         rawM=s.docs.map(d=>d.data());mine=rawM.filter(evOK);
